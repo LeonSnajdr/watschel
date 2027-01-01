@@ -90,7 +90,7 @@ extension World {
     mutating func heart(_ i: Int) {
         let head = head(i)
         let pixel = ducks[i].pixel * scale
-        events.append(.heart(CGPoint(x: head.x + .random(in: -3...3, using: &random) * pixel, y: head.y - pixel)))
+        events.append(.heart(CGPoint(x: head.x + .random(in: -3...3, using: &random) * pixel, y: head.y + 2 * pixel)))
     }
 
     // MARK: Clicking

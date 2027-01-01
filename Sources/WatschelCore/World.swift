@@ -291,7 +291,8 @@ public struct World: Sendable {
         let height: CGFloat = duck.kind == .mama ? 17 : 12
         return CGPoint(
             x: duck.body.x + ((duck.facesLeft ? -side : side) + duck.feel.lean) * pixel,
-            y: duck.body.y + (duck.feel.lift + height * duck.feel.squash) * pixel)
+            // Not in the face of somebody who is squashed right now.
+            y: duck.body.y + (duck.feel.lift + height * max(duck.feel.squash, 1)) * pixel)
     }
 
     private mutating func step(_ i: Int, _ dt: CGFloat, _ platform: Platform) {
