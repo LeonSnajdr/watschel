@@ -3,8 +3,8 @@
 #endif
 import Foundation
 
-/// Snow that stays on top of windows, in columns. Ducks leave tracks, the mouse wipes it away, and it slides off when
-/// the window moves.
+/// Snow that stays on top of windows, in columns. Ducks leave tracks, the mouse wipes it away or rolls it up, and it
+/// slides off when the window moves.
 public struct Snow: Sendable {
     /// Width of a column and height of a step, in points.
     public static let column: CGFloat = 3
@@ -25,7 +25,7 @@ public struct Snow: Sendable {
     /// Lets it snow.
     /// - Parameters:
     ///   - grounds: everything snow can lie on, at the top edge of its frame.
-    ///   - rate: 1 needs about ten minutes until nothing more fits.
+    ///   - rate: 1 needs about three minutes until nothing more fits.
     /// - Returns: where snow slides off.
     public mutating func fall(_ elapsed: TimeInterval, on grounds: [WindowInfo], rate: CGFloat) -> [CGPoint] {
         var slides: [CGPoint] = []
@@ -37,7 +37,7 @@ public struct Snow: Sendable {
         }
 
         pending += CGFloat(min(max(elapsed, 0), 1))
-        let growth = pending >= 1 ? pending * rate / 60 : 0
+        let growth = pending >= 1 ? pending * rate / 18 : 0
         if pending >= 1 { pending = 0 }
 
         for ground in grounds {
@@ -81,33 +81,40 @@ public struct Snow: Sendable {
         return slides
     }
 
-    /// Ducks and rolling balls press it down.
-    public mutating func tread(_ world: World) {
-        for duck in world.ducks where !duck.onBack {
-            guard let id = duck.body.platformID else { continue }
-            switch duck.state {
-            case .walk, .push:
-                let foot: CGFloat = Int(duck.steps / 0.2) % 2 == 0 ? 6 : -6
-                press(id, duck.body.x + foot * world.scale, 4 * world.scale, to: Self.step)
-            default:
-                press(id, duck.body.x, (duck.kind == .mama ? 18 : 12) * world.scale, to: 3)
-            }
-        }
-        if let snowman = world.snowman, let id = snowman.body.platformID {
-            for ball in snowman.balls where ball.lift == 0 {
-                press(id, snowman.body.x + ball.offset, CGFloat(ball.radius) * 3 * world.scale, to: 3)
-            }
-        }
-    }
-
-    private mutating func press(_ id: Int, _ x: CGFloat, _ reach: CGFloat, to height: CGFloat) {
-        guard let cover = covers[id] else { return }
-        let first = Int(((x - reach - cover.frame.minX) / Self.column).rounded())
-        let last = Int(((x + reach - cover.frame.minX) / Self.column).rounded())
-        for i in max(first, 0)..<max(min(last, cover.heights.count), max(first, 0)) where cover.heights[i] > height {
+    /// Nothing higher than `height` is left around a place.
+    /// - Returns: how much was there, in square points.
+    @discardableResult
+    mutating func press(_ id: Int, _ x: CGFloat, _ reach: CGFloat, to height: CGFloat) -> CGFloat {
+        var sum: CGFloat = 0
+        for i in columns(id, x, reach) {
+            guard let now = covers[id]?.heights[i], now > height else { continue }
+            sum += now - height
             covers[id]?.heights[i] = height
             version += 1
         }
+        return sum * Self.column
+    }
+
+    mutating func take(_ id: Int, _ x: CGFloat, _ reach: CGFloat) -> CGFloat { press(id, x, reach, to: 0) }
+
+    /// Comes back where snow can lie, in a small heap.
+    /// - Parameter area: in square points.
+    mutating func give(_ id: Int, _ x: CGFloat, _ area: CGFloat) {
+        let range = columns(id, x, 5 * Self.column)
+        guard let count = covers[id]?.heights.count else { return }
+        for i in range {
+            let limit = Self.limit(i, of: count)
+            guard limit > 0, let now = covers[id]?.heights[i] else { continue }
+            covers[id]?.heights[i] = max(now, min(now + area / Self.column / CGFloat(range.count), limit + Self.step))
+            version += 1
+        }
+    }
+
+    private func columns(_ id: Int, _ x: CGFloat, _ reach: CGFloat) -> Range<Int> {
+        guard let cover = covers[id] else { return 0..<0 }
+        let first = max(Int(((x - reach - cover.frame.minX) / Self.column).rounded()), 0)
+        let last = min(Int(((x + reach - cover.frame.minX) / Self.column).rounded()), cover.heights.count)
+        return first..<max(last, first)
     }
 
     /// The mouse wipes along a line. Only reaches what can be seen, so only the given platforms, which are `inset`
@@ -154,5 +161,39 @@ public struct Snow: Sendable {
     private static func limit(_ i: Int, of count: Int) -> CGFloat {
         let waves = 9 + 2 * sin(Double(i) * 0.13) + 1.5 * sin(Double(i) * 0.31 + 1)
         return CGFloat(waves) * min(1, max(CGFloat(i - 3) / 5, 0), max(CGFloat(count - 4 - i) / 5, 0))
+    }
+}
+
+extension World {
+    mutating func snowFalls(_ elapsed: TimeInterval) {
+        guard hasSnow else { return }
+        let edges = wholeEdges
+        // Snow that slides off behind another window is not seen.
+        let slides = snow.fall(elapsed, on: grounds, rate: snowRate)
+            .filter { place in edges.contains { $0.y == place.y && $0.contains(place.x) } }
+        events += slides.map { .puff($0, amount: 5) }
+        tread()
+    }
+
+    /// Ducks and balls press it down.
+    private mutating func tread() {
+        for duck in ducks where !duck.onBack && duck.feel.lift == 0 {
+            guard let id = duck.body.platformID else { continue }
+            switch duck.state {
+            case .walk, .push:
+                let foot: CGFloat = Int(duck.steps / 0.2) % 2 == 0 ? 6 : -6
+                snow.press(id, duck.body.x + foot * scale, 4 * scale, to: 3)
+            default:
+                snow.press(id, duck.body.x, (duck.kind == .mama ? 18 : 12) * scale, to: 3)
+            }
+        }
+        if let snowman, let id = snowman.body.platformID {
+            for ball in snowman.balls where ball.lift == 0 {
+                snow.press(id, snowman.body.x + ball.offset, CGFloat(ball.radius) * pixel, to: 3)
+            }
+        }
+        for ball in balls where ball.below == nil && ball.isSettled {
+            if let id = ball.body.platformID { snow.press(id, ball.body.x, ball.radius * 0.7 * pixel, to: 3) }
+        }
     }
 }

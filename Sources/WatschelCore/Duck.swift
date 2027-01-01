@@ -41,6 +41,11 @@ public struct Duck: Identifiable, Sendable {
     var blinkBegan: TimeInterval = 2
     var bed = Bed()
     var touch = Touch()
+    /// On the head after a snowball, 0 to 1.
+    var snow: CGFloat = 0
+    var snowSince: TimeInterval = 0
+    /// When it throws one back.
+    var throwsAt: TimeInterval?
 
     /// Side of a sprite pixel for ducks of normal size.
     public var pixel: CGFloat { kind == .mama ? 3 : 2.5 }
@@ -54,6 +59,9 @@ public struct Duck: Identifiable, Sendable {
 
     /// Added to `feel.squash`. Never keeps anybody busy.
     public var breath: CGFloat { 0.04 * sin(time * 2.1 + Double(id)) * feel.sleepiness }
+
+    /// Layers of snow, 0 to 3.
+    public var snowOnHead: Int { Int((snow * 3).rounded(.up)) }
 
     /// Angle of the stars around a dizzy head.
     public var stars: CGFloat? {

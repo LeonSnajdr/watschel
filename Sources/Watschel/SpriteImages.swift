@@ -30,8 +30,10 @@ enum SpriteImages {
         return icon
     }()
 
-    static func duck(_ kind: Kind, _ pose: Pose, wearing pieces: [Piece] = []) -> CGImage {
-        image(Sprites.grid(kind, pose, wearing: pieces))
+    /// - Parameter snow: layers on top of everything.
+    static func duck(_ kind: Kind, _ pose: Pose, wearing pieces: [Piece] = [], snow: Int = 0) -> CGImage {
+        let grid = Sprites.grid(kind, pose, wearing: pieces)
+        return image(snow > 0 ? Sprites.snowy(grid, kind, layers: snow) : grid)
     }
 
     static func tipped(_ kind: Kind, _ pose: Pose, _ tipping: Tipping, wearing pieces: [Piece]) -> CGImage {
@@ -95,11 +97,20 @@ enum SpriteImages {
 
     private static let snowColors: [Character: Int] = [
         "o": 0x9DB3CC, "s": 0xDCE8F4, "w": 0xFFFFFF, "k": 0x2F2B33, "c": 0xF58A2C, "b": 0x744521, "r": 0xD8434E,
-        "v": 0xFFF8EC,
+        "R": 0xB8323B, "v": 0xFFF8EC,
     ]
-    /// By radius.
-    static let snowballs = (0...5).map { image(Sprites.snowball(radius: $0), snowColors) }
-    static let snowman = image(Sprites.snowman, snowColors)
+    private static var balls: [BallLook: CGImage] = [:]
+
+    static func ball(_ look: BallLook) -> CGImage {
+        if let known = balls[look] { return known }
+        if balls.count >= 200 { balls = [:] }
+        let ball = image(Sprites.ball(look), snowColors)
+        balls[look] = ball
+        return ball
+    }
+
+    /// Only its outline, to show where it would go.
+    static func outline(_ look: BallLook) -> CGImage { image(Sprites.ball(look), ["o": 0x5A93DB]) }
 
     private static var garlands: [Int: CGImage] = [:]
 

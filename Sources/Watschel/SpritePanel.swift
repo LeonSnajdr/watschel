@@ -204,7 +204,7 @@ final class DuckView: NSView {
         menu.addItem(sizeItem())
         if model.hasSnow {
             menu.addItem(.separator())
-            menu.addItem(ActionItem("Schneeball werfen") { model.throwSnowball(duck) })
+            if model.canThrow(duck) { menu.addItem(ActionItem("Schneeball werfen") { model.throwSnowball(duck) }) }
             if model.canBuildSnowman { menu.addItem(ActionItem("Schneemann bauen") { model.buildSnowman() }) }
         }
         menu.addItem(.separator())

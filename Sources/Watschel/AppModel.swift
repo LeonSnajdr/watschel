@@ -100,6 +100,10 @@ final class AppModel {
     @ObservationIgnored private var mouse = CGPoint.zero
     /// When the mouse last moved on a duck.
     @ObservationIgnored private var lastStroke: TimeInterval = 0
+    /// When the mouse last moved over snow.
+    @ObservationIgnored private var lastSnowTouch: TimeInterval = 0
+    /// When a bit of snow last flew up.
+    @ObservationIgnored private var lastPuff: TimeInterval = 0
     @ObservationIgnored private var displayIsOn = true
     /// False while somebody else uses the Mac.
     @ObservationIgnored private var sessionIsActive = true
@@ -113,11 +117,14 @@ final class AppModel {
     @ObservationIgnored private var looks: [Look: CGImage] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let weatherPanels = WeatherPanels()
-    @ObservationIgnored private let snow = SnowLayer()
+    @ObservationIgnored private lazy var snow = SnowLayer(model: self)
+    /// Where the mouse was lately while it holds a ball.
+    @ObservationIgnored private var trail: [(time: TimeInterval, place: CGPoint)] = []
     @ObservationIgnored private var fireworks: Sky.Fireworks?
 
     /// Ids of panels that do not belong to anything in the world. Those start at 1.
     private static let garlandID = 0
+    private static let seatID = -1
 
     /// Everything the edges depend on.
     private struct EdgeSource: Equatable {
@@ -129,6 +136,7 @@ final class AppModel {
     private struct Look: Hashable {
         let index: Int
         let pose: Pose
+        let snow: Int
         /// Worn instead of the chosen one.
         let hat: Piece?
     }
@@ -185,6 +193,7 @@ final class AppModel {
         on(NSWindow.didChangeOcclusionStateNotification, in: .default) { $0.hurry() }
         on(NSWorkspace.activeSpaceDidChangeNotification, in: workspace) {
             $0.cancelPress()
+            $0.world.letGo()
             $0.hurry()
         }
         on(NSWorkspace.screensDidSleepNotification, in: workspace) { $0.watch(display: false) }
@@ -232,6 +241,39 @@ final class AppModel {
         world.buildSnowman()
         hurry()
     }
+    func canThrow(_ id: Int) -> Bool { world.canThrow(id) }
+
+    /// - Parameter ball: nil takes snow from the window below the mouse.
+    func grab(_ ball: Int?, _ time: TimeInterval) {
+        let place = NSEvent.mouseLocation
+        guard world.grab(ball, at: place) else { return }
+        trail = [(time, place)]
+        hurry()
+    }
+    func drag(_ time: TimeInterval) {
+        guard world.holdsBall else { return }
+        let place = NSEvent.mouseLocation
+        // Only the last moment counts for throwing.
+        trail = trail.filter { time - $0.time < 0.09 } + [(time, place)]
+        world.drag(to: place)
+        hurry()
+    }
+    func letGo(_ time: TimeInterval) {
+        var speed = CGPoint.zero
+        // Who waits before letting go does not throw.
+        if let first = trail.first, let last = trail.last, time - last.time < 0.08, last.time - first.time > 0.01 {
+            let seconds = last.time - first.time
+            speed = CGPoint(x: (last.place.x - first.place.x) / seconds, y: (last.place.y - first.place.y) / seconds)
+        }
+        world.letGo(speed: speed)
+        trail = []
+        hurry()
+    }
+    func clickBall(_ id: Int) {
+        world.clickBall(id)
+        hurry()
+    }
+
     func throwSnowball(_ id: Int? = nil) {
         world.throwSnowball(id)
         hurry()
@@ -341,13 +383,14 @@ final class AppModel {
     /// The same image as long as nothing changes, so panels only redraw when they have to.
     private func look(_ index: Int, _ duck: Duck) -> CGImage {
         let isInBed = duck.wearsNightcap && world.isNight && cuddlesAtNight
-        let look = Look(index: index, pose: duck.pose, hat: isInBed ? .nightcap : occasion?.hat(for: duck.kind))
+        let look = Look(
+            index: index, pose: duck.pose, snow: duck.snowOnHead, hat: isInBed ? .nightcap : occasion?.hat(for: duck.kind))
         // Hardly ever the same twice.
         if let tipping = duck.tipping {
             return SpriteImages.tipped(duck.kind, look.pose, tipping, wearing: wearing(index, hat: look.hat))
         }
         if let known = looks[look] { return known }
-        let image = SpriteImages.duck(duck.kind, look.pose, wearing: wearing(index, hat: look.hat))
+        let image = SpriteImages.duck(duck.kind, look.pose, wearing: wearing(index, hat: look.hat), snow: look.snow)
         if looks.count >= 300 { looks = [:] }
         looks[look] = image
         return image
@@ -389,7 +432,7 @@ final class AppModel {
         } else if world.isLively || now - lastStroke < 0.5 {
             setPace(1.0 / 60)
         } else {
-            setPace(world.isCalm && now - lastWindowChange >= 0.5 ? 1.0 / 10 : 1.0 / 30)
+            setPace(world.isCalm && now - max(lastWindowChange, lastSnowTouch) >= 0.5 ? 1.0 / 10 : 1.0 / 30)
         }
     }
 
@@ -422,6 +465,7 @@ final class AppModel {
         // A carried duck would never hear that the mouse was released.
         for duck in world.ducks { world.drop(duck.id) }
         cancelPress()
+        world.letGo()
         panels.values.forEach { $0.close() }
         panels = [:]
         snow.hide()
@@ -443,14 +487,21 @@ final class AppModel {
                 headroom: 66 * size, minWidth: 90 * size, inset: inset)
         }
         followMouse(now)
-        world.hasSnow = snowSettles && showsWeather && Season(month: month) == .winter
+        // Also without falling flakes, otherwise saving energy would take everything away.
+        world.hasSnow = snowSettles && weather > 0 && Season(month: month) == .winter
+        world.grounds = world.hasSnow ? windows + openFloors : []
+        world.snowRate = weather
+        world.hiddenAreas = coveredScreens
+        // Nobody told us that the mouse button went up.
+        if world.holdsBall, NSEvent.pressedMouseButtons & 1 == 0 { world.letGo() }
         for event in world.tick(now - lastTick, platforms: edges) { react(to: event) }
         if world.hasSnow {
-            snow.update(
-                now - lastTick, windows: windows, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) },
-                inset: inset, world: world, rate: occasion == nil ? weather : 0)
+            let isFree = NSEvent.pressedMouseButtons == 0 && world.isOnSnow(mouse) && world.duck(at: mouse) == nil
+            snow.show(
+                world.snow, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) }, inset: inset,
+                mouse: isFree && !world.reducesMotion ? mouse : nil)
         } else {
-            snow.clear()
+            snow.hide()
         }
         lastTick = now
         if sleeping != world.sleeping { sleeping = world.sleeping }
@@ -462,13 +513,31 @@ final class AppModel {
     private func followMouse(_ now: TimeInterval) {
         let place = NSEvent.mouseLocation
         let way = place.x - mouse.x
-        defer { mouse = place }
-        guard way != 0, NSEvent.pressedMouseButtons == 0, !isCovered(place), let duck = world.duck(at: place) else { return }
+        let last = mouse
+        mouse = place
+        guard way != 0, NSEvent.pressedMouseButtons == 0, !isCovered(place) else { return }
+        guard let duck = world.duck(at: place) else {
+            world.sweep(from: last, to: place, in: now - lastTick)
+            // Wiping is only noticed if somebody looks often enough.
+            if world.isOnSnow(place) { lastSnowTouch = now }
+            return
+        }
         lastStroke = now
         world.stroke(duck, by: way, in: min(now - lastTick, 0.1))
     }
 
-    private var inset: CGFloat { 24 * size }
+    private var inset: CGFloat { World.inset(size) }
+
+    /// The floor is the top of the Dock, which is narrower than the screen. Snow beside it would float, so it only lies
+    /// there if the Dock is hidden.
+    private var openFloors: [WindowInfo] {
+        NSScreen.screens.enumerated()
+            .filter { $1.visibleFrame.minY == $1.frame.minY }
+            .map { index, screen in
+                let area = screen.visibleFrame
+                return WindowInfo(id: -1 - index, frame: CGRect(x: area.minX, y: area.minY - 1, width: area.width, height: 1))
+            }
+    }
 
     /// Reading the window list is the expensive part: 10 times a second, 30 times only while a window moves.
     private func readWindows(_ now: TimeInterval) {
@@ -507,7 +576,12 @@ final class AppModel {
 
     private func react(to event: Event) {
         switch event {
-        case .puff(let place): if !isCovered(place) { BurstPanel.snow(at: place, amount: 14) }
+        case .puff(let place, let amount):
+            // Small ones come in crowds.
+            let now = ProcessInfo.processInfo.systemUptime
+            guard !isCovered(place), amount > 5 || now - lastPuff > 0.15 else { return }
+            if amount <= 5 { lastPuff = now }
+            BurstPanel.snow(at: place, amount: amount)
         case .confetti(let place): if let occasion, !isCovered(place) { BurstPanel.confetti(occasion, at: place) }
         case .heart(let place): rise(SpriteImages.heart, at: place, speed: 9)
         case .bigHeart(let place):
@@ -569,18 +643,27 @@ final class AppModel {
             panels[Self.garlandID]?.level = NSWindow.Level(NSWindow.Level.floating.rawValue - 1)
         }
         if let snowman = world.snowman {
-            if snowman.isFinished {
-                show(snowman.id, SpriteImages.snowman, at: snowman.body.feet) {
-                    ClickView("Schneemann, Schneeball werfen") { [weak self] in self?.throwSnowball() }
-                }
-            } else {
-                for ball in snowman.balls {
-                    let feet = CGPoint(x: snowman.body.x + ball.offset, y: snowman.body.y + ball.lift)
-                    show(ball.id, SpriteImages.snowballs[ball.radius], at: feet)
-                }
+            for ball in snowman.balls {
+                let feet = CGPoint(x: snowman.body.x + ball.offset, y: snowman.body.y + ball.lift)
+                let radius = CGFloat(ball.radius)
+                let look = BallLook(radius: radius, turn: ball.offset / (radius * 3 * size))
+                show(ball.id, SpriteImages.ball(look), at: feet)
             }
         }
-        for ball in world.snowballs { show(ball.id, SpriteImages.snowballs[1], at: ball.place) }
+        for ball in world.balls {
+            let look = world.look(ball)
+            show(ball.id, SpriteImages.ball(look), at: world.feet(ball), shape: SpritePanel.Shape(squash: ball.squash)) {
+                GrabView("Schneekugel", ball: ball.id, model: self)
+            }
+            // Ducks come first, and the one in the hand is in front of everything.
+            let level = NSWindow.Level(NSWindow.Level.floating.rawValue + (world.isHeld(ball) ? 1 : -1))
+            if panels[ball.id]?.level != level { panels[ball.id]?.level = level }
+        }
+        if let seat = world.seat {
+            show(Self.seatID, SpriteImages.outline(seat.look), at: seat.place)
+            panels[Self.seatID]?.alphaValue = 0.7
+        }
+        for ball in world.snowballs { show(ball.id, SpriteImages.ball(BallLook(radius: 1)), at: ball.place) }
         for id in unused { panels.removeValue(forKey: id)?.close() }
     }
 

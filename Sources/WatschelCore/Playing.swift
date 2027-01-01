@@ -13,7 +13,8 @@ public struct Treat: Identifiable, Sendable {
     public var isLit: Bool { pause <= 0 }
 }
 
-/// Built by the ducks from three balls, which are rolled here one after the other.
+/// Built by the ducks from three balls, which are rolled here one after the other. A finished one is a stack of
+/// `RolledBall`s.
 public struct Snowman: Identifiable, Sendable {
     public struct Ball: Identifiable, Sendable {
         public let id: Int
@@ -35,7 +36,6 @@ public struct Snowman: Identifiable, Sendable {
     public let id: Int
     public internal(set) var body: Body
     public internal(set) var balls: [Ball] = []
-    public var isFinished: Bool { balls.count { $0.isPlaced } == Self.radii.count }
 
     /// The duck that rolls the next ball.
     var builder: Int?
@@ -43,7 +43,7 @@ public struct Snowman: Identifiable, Sendable {
     var start: CGFloat = 0
     /// Progress of putting a ball on top.
     var lifting: CGFloat?
-    /// Seconds since the last ball, or since it is finished.
+    /// Seconds since the last ball.
     var age: CGFloat = 0
 
     mutating func resize(by factor: CGFloat) {
@@ -91,7 +91,7 @@ extension World {
         if !sleeping { events.append(.quack(.mama)) }
     }
 
-    private mutating func cheer(_ i: Int, _ seconds: CGFloat) {
+    mutating func cheer(_ i: Int, _ seconds: CGFloat) {
         guard isFree(i) else { return }
         ducks[i].onBack || reducesMotion ? smile(i, seconds) : set(i, .cheer, seconds)
     }
@@ -101,11 +101,10 @@ extension World {
 
 extension World {
     private static let roomForSnowman: CGFloat = 220
-    private static let snowmanLifetime: CGFloat = 30 * 60
 
     /// Whether there is any place wide enough.
     public var canBuildSnowman: Bool {
-        guard hasSnow, !sleeping, mood != .cuddly, bread.isEmpty, snowman?.isFinished != false,
+        guard hasSnow, !sleeping, mood != .cuddly, bread.isEmpty, snowman == nil,
             let mama = ducks.first, ducks.contains(where: { !$0.stays })
         else { return false }
         // Mama goes to another place if hers is too narrow, unless she has to stay.
@@ -116,11 +115,10 @@ extension World {
 
     public mutating func buildSnowman() {
         guard canBuildSnowman else { return }
-        crumble()
         wantsSnowman = true
     }
 
-    /// The finished one melts after a while, an unfinished one falls apart when somebody disturbs the ducks.
+    /// Falls apart when somebody disturbs the ducks.
     mutating func crumble() {
         if let snowman { events.append(.puff(CGPoint(x: snowman.body.x, y: snowman.body.y + 15 * scale))) }
         if let builder = snowman?.builder, let i = index(builder), case .push = ducks[i].state { set(i, .rest, 1) }
@@ -145,12 +143,7 @@ extension World {
             default: if ducks[i].isTouched { return }
             }
         }
-        // Melting takes real time, building only as long as it can be seen.
-        snowman!.age += snowman!.isFinished ? elapsed : dt
-        if snowman!.isFinished {
-            if snowman!.age > Self.snowmanLifetime { crumble() }
-            return
-        }
+        snowman!.age += dt
         // Everything takes much less, unless somebody is in the way.
         guard !sleeping, mood != .cuddly, bread.isEmpty, snowman!.age < 40 else { return crumble() }
 
@@ -165,10 +158,8 @@ extension World {
         }
     }
 
-    private var pixel: CGFloat { 3 * scale }
-
     private mutating func startSnowman() {
-        guard !sleeping, mood != .cuddly, bread.isEmpty, let mama = ducks.first, case .rest = mama.state else { return }
+        guard !sleeping, mood != .cuddly, bread.isEmpty, heldBall == nil, let mama = ducks.first, case .rest = mama.state else { return }
         let room = Self.roomForSnowman * scale
         guard let platform = platforms.first(where: { $0.id == mama.body.platformID && $0.contains(mama.body.x) }),
             platform.width >= room
@@ -183,7 +174,11 @@ extension World {
         }
         wantsSnowman = false
         var body = mama.body
-        body.land(on: platform, x: min(max(mama.body.x, platform.minX + room / 2), platform.maxX - room / 2))
+        // Not in front of another one, if possible.
+        let places = stride(from: platform.minX + room / 2, through: platform.maxX - room / 2, by: 10 * scale)
+            .filter { x in !balls.contains { $0.body.platformID == platform.id && abs($0.body.x - x) < 75 * scale } }
+        let x = places.min { abs($0 - mama.body.x) < abs($1 - mama.body.x) } ?? mama.body.x
+        body.land(on: platform, x: min(max(x, platform.minX + room / 2), platform.maxX - room / 2))
         snowman = Snowman(id: newID(), body: body)
     }
 
@@ -273,26 +268,33 @@ extension World {
         guard t >= 1 else { return }
         snowman!.balls[number].isPlaced = true
         snowman!.age = 0
-        if snowman!.isFinished {
-            snowmanPause = .random(in: 5400...9000, using: &random)
-            for i in ducks.indices where ducks[i].body.platformID == snowman!.body.platformID { cheer(i, 3) }
-            events.append(.chatter(.mama))
+        guard number == Snowman.radii.count - 1 else { return }
+        snowmanPause = .random(in: 5400...9000, using: &random)
+        handOver(snowman!)
+        snowman = nil
+    }
+
+    /// Who can throw snowballs and be hit by them.
+    private var players: [Int] {
+        ducks.indices.filter { i in
+            ducks[i].body.platformID != nil && isFree(i) && !hiddenAreas.contains { $0.contains(ducks[i].body.feet) }
         }
+    }
+
+    public func canThrow(_ id: Int) -> Bool {
+        hasSnow && players.count > 1 && players.contains { ducks[$0].id == id }
     }
 
     /// - Parameter id: the duck that throws, nil for any.
     public mutating func throwSnowball(_ id: Int? = nil) {
-        func canPlay(_ i: Int) -> Bool {
-            ducks[i].body.platformID != nil && isFree(i)
-        }
-        let players = ducks.indices.filter(canPlay)
-        guard hasSnow, snowballs.count < 3, let i = id.flatMap(index) ?? players.randomElement(using: &random) else {
-            return
-        }
-        // Alone it comes down on the own head.
-        let target = players.filter { $0 != i }.randomElement(using: &random) ?? i
+        let players = players
+        guard hasSnow, snowballs.count < 3,
+            let i = players.filter({ id == nil || ducks[$0].id == id }).randomElement(using: &random),
+            let target = players.filter({ $0 != i }).randomElement(using: &random)
+        else { return }
         let from = CGPoint(x: ducks[i].body.x, y: ducks[i].body.y + 30 * scale)
         ducks[i].facesLeft = ducks[target].body.x < from.x
+        if !reducesMotion { ducks[i].feel.leanSpeed += ducks[i].facesLeft ? -16 : 16 }
         snowballs.append(Snowball(id: newID(), place: from, from: from, target: ducks[target].id))
     }
 
@@ -309,8 +311,8 @@ extension World {
             snowballs[ball].place = CGPoint(
                 x: from.x + (goal.x - from.x) * t, y: from.y + (goal.y - from.y) * t + 4 * 70 * scale * t * (1 - t))
             if t >= 1 {
-                events += [.puff(goal), .quack(ducks[i].kind)]
-                cheer(i, 1.6)
+                events.append(.puff(goal))
+                hit(i, radius: 1, fromLeft: goal.x > from.x, byUser: false)
             }
         }
         snowballs.removeAll { $0.progress >= 1 }

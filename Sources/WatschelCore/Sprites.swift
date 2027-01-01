@@ -225,47 +225,75 @@ public enum Sprites {
         ..vvvvv..
         """.split(separator: "\n").map(Array.init)
 
-    /// `o` outline, `s` shade, `w` snow.
-    public static func snowball(radius: Int) -> [[Character]] {
-        (-radius...radius).map { y in
-            (-radius...radius).map { x in
+    /// `o` outline, `s` shade, `w` snow, the rest belongs to a snowman. The lowest row is the ground, the middle column
+    /// the middle of the ball.
+    public static func ball(_ look: BallLook) -> [[Character]] {
+        let radius = Double(look.size) / 2
+        let middle = Int(radius + 0.3)
+        var cells: [(x: Int, y: Int, key: Character)] = []
+        for y in -middle...middle {
+            for x in -middle...middle {
                 let distance = Double(x * x + y * y).squareRoot()
-                if distance > Double(radius) + 0.3 { return "." }
-                if distance > Double(radius) - 0.75 { return radius > 1 ? "o" : "w" }
-                return Double(x + y) > Double(radius) * 0.55 || Double(y) > Double(radius) * 0.45 ? "s" : "w"
+                if distance > radius + 0.3 { continue }
+                var key: Character = Double(x - y) > radius * 0.55 || Double(-y) > radius * 0.45 ? "s" : "w"
+                if distance > radius - 0.75 {
+                    key = radius > 1.9 ? "o" : x - y > 1 ? "s" : "w"
+                } else if key == "w", radius > 2, isSpot(Double(x), Double(y), radius, look.turn) {
+                    key = "s"
+                }
+                cells.append((x, y + middle, key))
             }
+        }
+        switch look.part {
+        case .plain: break
+        case .middle(let arms, let hasButtons):
+            if hasButtons { cells += [(0, middle + 1, "k"), (0, middle - (radius < 3 ? 1 : 2), "k")] }
+            for i in 0..<arms { cells += [(middle + i, middle + i, "b"), (-middle - i, middle + i, "b")] }
+        case .head(let eyes, let hasNose, let hat):
+            if let eyes { cells += [(-1, middle + 1 + eyes, "k"), (1, middle + 1 + eyes, "k")] }
+            if hasNose { cells += (0...2).map { ($0, middle - 1, "c") } }
+            if let hat {
+                let side = Int(radius.rounded())
+                let brim = 2 * middle + hat
+                for x in -side...side { cells += [(x, brim, "R"), (x, brim + 1, "r")] }
+                for x in 1 - side..<side { cells.append((x, brim + 2, "r")) }
+                cells.append((0, brim + 3, "v"))
+            }
+        }
+        let side = cells.map { abs($0.x) }.max()!
+        let top = cells.map(\.y).max()!
+        var rows = [[Character]](repeating: [Character](repeating: ".", count: 2 * side + 1), count: top + 1)
+        for cell in cells where cell.y >= 0 { rows[top - cell.y][side + cell.x] = cell.key }
+        return rows
+    }
+
+    /// Three spots that show how it turns.
+    private static func isSpot(_ x: Double, _ y: Double, _ radius: Double, _ turn: Int) -> Bool {
+        (0..<3).contains { i in
+            let angle = Double(i) * 2.1 - Double(turn) * .pi / 4
+            let distance = radius * (0.35 + 0.13 * Double(i))
+            return hypot(x - cos(angle) * distance, y - sin(angle) * distance) < 0.62
         }
     }
 
-    /// The finished snowman. Balls overlap by one pixel, like `Snowman.lift` stacks them.
-    public static let snowman: [[Character]] = {
-        let hat = 3
-        let middle = 8
-        let height = Snowman.lift(2) + 2 * Snowman.radii[2] + 1
-        var rows = [[Character]](repeating: [Character](repeating: ".", count: 2 * middle + 1), count: height + hat)
-        for (i, radius) in Snowman.radii.enumerated() {
-            for (y, row) in snowball(radius: radius).enumerated() {
-                let top = rows.count - Snowman.lift(i) - 2 * radius - 1
-                for (x, key) in row.enumerated() where key != "." { rows[top + y][middle - radius + x] = key }
+    /// The same picture with snow on top of everything, but not on eyes and beak.
+    /// - Parameter layers: 1 to 3.
+    public static func snowy(_ grid: [[Int]], _ kind: Kind, layers: Int) -> [[Int]] {
+        guard let first = grid.first else { return grid }
+        let colors = colors(kind)
+        let face = Set("ebdm".compactMap { colors[$0] })
+        var rows = [[Int](repeating: Piece.clear, count: first.count)] + grid
+        for x in first.indices {
+            guard let top = rows.firstIndex(where: { $0[x] != Piece.clear }), top <= rows.count - 4,
+                !face.contains(rows[top][x])
+            else { continue }
+            rows[top - 1][x] = 0xFFFFFF
+            for y in top..<top + layers where rows[y][x] != Piece.clear && !face.contains(rows[y][x]) {
+                rows[y][x] = y == top + layers - 1 ? 0xDCE8F4 : 0xFFFFFF
             }
         }
-        func draw(_ row: Int, _ column: Int, _ art: String) {
-            for (i, key) in art.enumerated() where key != "." { rows[row][column + i] = key }
-        }
-        draw(0, middle, "v")
-        draw(1, middle - 2, "rrrrr")
-        draw(2, middle - 3, "rrrrrrr")
-        draw(3, middle - 3, "rrrrrrr")
-        draw(5, middle - 1, "k.k")
-        draw(7, middle, "ccc")
-        draw(12, middle, "k")
-        draw(15, middle, "k")
-        draw(10, 0, "b...............b")
-        draw(11, 0, ".b.............b.")
-        draw(12, 0, "..b...........b..")
-        draw(13, 0, "...b.........b...")
         return rows
-    }()
+    }
 
     /// Pennants between two posts, for the top edge of a window.
     public static func garland(_ count: Int) -> [[Character]] {

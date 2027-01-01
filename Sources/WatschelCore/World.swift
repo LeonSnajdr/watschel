@@ -16,7 +16,7 @@ public enum Event: Equatable, Sendable {
     case chatter(Kind)
     case munch
     /// Snow flies up.
-    case puff(CGPoint)
+    case puff(CGPoint, amount: Int = 14)
     case confetti(CGPoint)
     case heart(CGPoint)
     /// A big one with many small ones around it.
@@ -40,33 +40,51 @@ public struct World: Sendable {
     public var occasion: Occasion? { didSet { if occasion != oldValue { treat = nil } } }
     /// Cake or flowers for the occasion.
     public internal(set) var treat: Treat?
-    /// Whether there is snow to play with.
+    /// Whether there is snow to play with. Only as long as `grounds` are known it also lies there.
     public var hasSnow = false {
         didSet {
             guard !hasSnow else { return }
             if snowman != nil { crumble() }
             snowballs = []
+            balls = []
+            heldBall = nil
+            snow = Snow()
             wantsSnowman = false
         }
     }
+    /// Everything snow can lie on, at the top edge of its frame.
+    public var grounds: [WindowInfo] = []
+    /// How fast it gets deeper, see `Snow`.
+    public var snowRate: CGFloat = 1
+    public internal(set) var snow = Snow()
+    /// What the ducks are building right now.
     public internal(set) var snowman: Snowman?
     public internal(set) var snowballs: [Snowball] = []
+    public internal(set) var balls: [RolledBall] = []
+    var heldBall: Int?
+    /// From the held ball to the mouse.
+    var grip = CGPoint.zero
+    var grabbedAt = CGPoint.zero
+    var lastRevenge = -TimeInterval.infinity
+    /// Parts of the screen where nothing is shown right now.
+    public var hiddenAreas: [CGRect] = []
     var wantsSnowman = false
     /// Seconds until they build one by themselves.
     var snowmanPause: CGFloat = 300
 
     /// Nothing moves by itself right now, so looking less often is enough.
     public var isCalm: Bool {
-        bread.isEmpty && snowballs.isEmpty && snowman?.isFinished != false
+        bread.isEmpty && snowballs.isEmpty && snowman == nil && ballsAreCalm
             && ducks.allSatisfy { duck in
                 guard case .rest = duck.state else { return false }
                 let feel = duck.feel
                 return feel.isSettled && !duck.isTouched && [0, 1].contains(feel.sleepiness) && feel.tuck == 1 && duck.yawn == nil
+                    && duck.snow == 0 && duck.throwsAt == nil
             }
     }
     /// Somebody is touched or still swings, which needs the smoothest pictures.
     public var isLively: Bool {
-        ducks.contains { duck in
+        !ballsAreCalm || ducks.contains { duck in
             switch duck.state {
             case .held, .dizzy, .tipped: return true
             default: return duck.touch.isPressed || duck.feel.joy > 0 || !duck.feel.isSettled
@@ -196,11 +214,14 @@ public struct World: Sendable {
         }
         bread.removeAll { $0.age > Self.breadLifetime }
 
+        snowFalls(elapsed)
         build(dt, elapsed)
+        moveBalls(dt, elapsed)
         for i in ducks.indices {
             ducks[i].time += elapsed
             enjoy(i, elapsed)
             getSleepy(i, elapsed)
+            shakeOff(i, dt)
             move(i, dt, elapsed)
             settle(i, dt)
         }
@@ -369,7 +390,7 @@ public struct World: Sendable {
         }
         if Int.random(in: 0..<8, using: &random) == 0 { events.append(.chatter(duck.kind)) }
 
-        let staysHere = duck.stays || duck.kind == .chick || mood == .cuddly || snowman?.isFinished == false
+        let staysHere = duck.stays || duck.kind == .chick || mood == .cuddly || watchesSnowman
         let roll = staysHere ? 9 : Int.random(in: 0..<10, using: &random)
         if roll == 0, let other = platforms.filter({ $0.id != platform.id }).randomElement(using: &random) {
             hop(i, to: other, x: .random(in: other.minX...other.maxX, using: &random))
@@ -431,7 +452,7 @@ public struct World: Sendable {
     private mutating func followMama(_ i: Int, _ platform: Platform) -> Bool {
         guard let (target, x, gap) = place(i) else { return false }
         // Everybody watches the snowman grow from where they are.
-        if target == platform, snowman?.isFinished == false { return false }
+        if target == platform, watchesSnowman { return false }
         if mood == .cuddly { return cuddle(i, platform, at: x, on: target) }
         if target != platform {
             run(i, from: platform, to: target, x: x)

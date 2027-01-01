@@ -244,12 +244,12 @@ extension World {
     }
 
     @Test func ducksLeaveTracks() {
-        let ground = WindowInfo(id: -1, frame: CGRect(x: 0, y: 0, width: 1440, height: 70))
-        var snow = Snow()
-        for _ in 0..<1200 { _ = snow.fall(1, on: [ground], rate: 1) }
         var world = family(0)
-        world.run(1) { snow.tread($0) }
-        #expect(snow.height(-1, at: world.ducks[0].body.x) <= 3)
+        world.hasSnow = true
+        world.grounds = [WindowInfo(id: -1, frame: CGRect(x: 0, y: 0, width: 1440, height: 70))]
+        world.setStays(world.ducks[0].id, true)
+        for _ in 0..<400 { _ = world.tick(1, platforms: floor) }
+        #expect(world.snow.height(-1, at: world.ducks[0].body.x) <= 3)
     }
 
     @Test(arguments: 0...5) func buildsASnowman(chicks: Int) {
@@ -258,15 +258,17 @@ extension World {
         #expect(world.canBuildSnowman)
         world.buildSnowman()
         var seconds = 0
-        while world.snowman?.isFinished != true, seconds < 120 { world.run(1); seconds += 1 }
-        #expect(world.snowman?.isFinished == true)
-        #expect(world.snowman?.balls.map(\.radius) == [5, 4, 3])
+        while world.balls.isEmpty, seconds < 120 { world.run(1); seconds += 1 }
+        #expect(world.snowman == nil)
+        #expect(world.balls.map { ($0.radius * 2).rounded() } == [10, 8, 6])
+        #expect(world.balls[0].finished != nil)
         // Nobody hides it.
-        #expect(world.ducks.allSatisfy { abs($0.body.x - world.snowman!.body.x) > 30 })
+        let middle = world.balls[0].body.x
+        #expect(world.ducks.allSatisfy { abs($0.body.x - middle) > 30 })
         world.run(10)
         #expect(world.isCalm || world.ducks.contains { if case .walk = $0.state { true } else { false } })
-        world.run(1900)
-        #expect(world.snowman == nil)
+        for _ in 0..<1900 { _ = world.tick(1, platforms: floor) }
+        #expect(world.balls.isEmpty)
     }
 
     @Test func snowmanNeedsRoomAndPeace() {
@@ -304,7 +306,7 @@ extension World {
         world.run(0.5, edges)
         world.buildSnowman()
         world.run(70, edges)
-        #expect(world.snowman?.isFinished == true)
+        #expect(world.balls.count == 3)
     }
 
     @Test func carriedBuilderDoesNotLeaveABall() {
@@ -319,8 +321,16 @@ extension World {
         #expect(!world.canBuildSnowman)
     }
 
-    @Test(arguments: [0, 3]) func snowballHits(chicks: Int) {
-        var world = family(chicks)
+    @Test func nobodyThrowsAtItself() {
+        var world = family(0)
+        world.hasSnow = true
+        world.throwSnowball()
+        #expect(world.snowballs.isEmpty)
+        #expect(!world.canThrow(world.ducks[0].id))
+    }
+
+    @Test func snowballHits() {
+        var world = family(3)
         world.hasSnow = true
         world.throwSnowball()
         #expect(world.snowballs.count == 1)
@@ -391,11 +401,6 @@ extension World {
         for _ in 0..<100 { _ = snow.fall(1, on: [window], rate: 1) }
         #expect(snow.version == version)
     }
-
-    @Test func snowmanPicture() {
-        #expect(Sprites.snowman.allSatisfy { $0.count == 17 })
-        #expect(Sprites.snowman.count == 28)
-    }
 }
 
 @Suite struct ChaosTests {
@@ -403,7 +408,6 @@ extension World {
     @Test(arguments: 1...8 as ClosedRange<UInt64>) func nothingBreaks(seed: UInt64) {
         var random = SeededRandom(state: seed)
         var world = family(Int(seed) % 6, seed: seed)
-        var snow = Snow()
         var window = CGRect(x: 300, y: 200, width: 500, height: 300)
         var hasWindow = true
         for _ in 0..<(20 * 60 * 30) {
@@ -432,14 +436,33 @@ extension World {
             case 61...120: world.release(duck)
             case 121...160: for _ in 0..<20 { world.stroke(duck, by: .random(in: -20...20, using: &random), in: 0.03) }
             case 161: world.isNight.toggle()
+            case 162: world.scale = [0.5, 1, 2].randomElement(using: &random)!
+            case 163...200:
+                let edge = world.platforms.randomElement(using: &random) ?? floor[0]
+                _ = world.grab(nil, at: CGPoint(x: .random(in: edge.minX...edge.maxX, using: &random), y: edge.y + 5))
+            case 201...240:
+                if let ball = world.balls.randomElement(using: &random) { _ = world.grab(ball.id, at: ball.body.feet) }
+            case 241...400:
+                if let ball = world.balls.randomElement(using: &random), Bool.random(using: &random) {
+                    world.drag(to: CGPoint(x: ball.body.x, y: ball.body.y + 70))
+                } else {
+                    world.drag(to: CGPoint(x: .random(in: -100...1500, using: &random), y: .random(in: 0...900, using: &random)))
+                }
+            case 401...440:
+                world.letGo(speed: CGPoint(x: .random(in: -3000...3000, using: &random), y: .random(in: -2000...2000, using: &random)))
+            case 441...460: world.letGo()
             default: break
             }
             let windows = hasWindow ? [WindowInfo(id: 1, frame: window)] : []
             let screen = CGRect(x: 0, y: 70, width: 1440, height: 800)
             let edges = platforms(windows: windows, screens: [screen], headroom: 66, minWidth: 90, inset: 24)
+            world.grounds = windows + [WindowInfo(id: -1, frame: CGRect(x: 0, y: 69, width: 1440, height: 1))]
             _ = world.tick(1.0 / 30, platforms: edges)
-            _ = snow.fall(1.0 / 30, on: windows, rate: 1)
-            snow.tread(world)
+            #expect(world.balls.count <= 12)
+            for ball in world.balls {
+                #expect(ball.body.x.isFinite && ball.body.y.isFinite && ball.radius <= 6.001)
+                #expect(ball.below == nil || world.balls.contains { $0.id == ball.below })
+            }
             for duck in world.ducks {
                 #expect(duck.body.x.isFinite && duck.body.y.isFinite && duck.body.y >= 0)
                 if case .held = duck.state { continue }
@@ -448,8 +471,10 @@ extension World {
             if let snowman = world.snowman { #expect(snowman.balls.count <= 3) }
         }
         for duck in world.ducks { world.drop(duck.id) }
+        world.letGo()
         world.wake()
         world.run(40)
+        #expect(world.ballsAreCalm)
         #expect(world.ducks.allSatisfy { $0.body.platformID != nil || $0.state.isHop })
     }
 }
