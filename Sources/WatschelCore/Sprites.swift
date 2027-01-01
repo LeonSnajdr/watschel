@@ -7,7 +7,7 @@ public enum Pose: Hashable, Sendable {
 }
 
 /// Pixel art as rows of colour keys, facing right.
-/// `.` clear, `w` body, `s` shade, `o` outline, `b` beak, `d` dark beak, `e` eye, `c` cheek.
+/// Ducks: `.` clear, `w` body, `s` shade, `o` outline, `b` beak, `d` dark beak, `e` eye, `c` cheek.
 public enum Sprites {
     public static func pixels(_ kind: Kind, _ pose: Pose) -> [[Character]] {
         let isMama = kind == .mama
@@ -59,6 +59,21 @@ public enum Sprites {
         .occcco.
         .occcco.
         .oooooo.
+        """.split(separator: "\n").map(Array.init)
+
+    public static let heart: [[Character]] = """
+        .h.h.
+        hhhhh
+        hhhhh
+        .hhh.
+        ..h..
+        """.split(separator: "\n").map(Array.init)
+
+    public static let snore: [[Character]] = """
+        zzzz
+        ..z.
+        .z..
+        zzzz
         """.split(separator: "\n").map(Array.init)
 
     private static let mamaWing = [(3, 3, 3), (4, 3, 4), (5, 3, 5), (6, 4, 6), (7, 5, 7), (8, 5, 8), (9, 5, 9)]

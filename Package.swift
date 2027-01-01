@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Watschel",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     targets: [
         .target(name: "WatschelCore"),
         .testTarget(name: "WatschelCoreTests", dependencies: ["WatschelCore"]),

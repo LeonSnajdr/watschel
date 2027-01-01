@@ -40,13 +40,15 @@ public struct Platform: Equatable, Sendable {
 ///   - screens: visible frames, so the floor is the top of the Dock.
 ///   - headroom: a duck needs this much space above an edge (rules out maximised windows).
 ///   - minWidth: shorter pieces are ignored.
+///   - inset: keeps ducks from hanging over the ends.
 public func platforms(
-    windows: [WindowInfo], screens: [CGRect], headroom: CGFloat, minWidth: CGFloat
+    windows: [WindowInfo], screens: [CGRect], headroom: CGFloat, minWidth: CGFloat, inset: CGFloat = 0
 ) -> [Platform] {
     var result: [Platform] = []
     for (index, screen) in screens.enumerated() {
         result.append(
-            Platform(id: -1 - index, minX: screen.minX, maxX: screen.maxX, y: screen.minY, originX: screen.minX))
+            Platform(id: -1 - index, minX: screen.minX + inset, maxX: screen.maxX - inset, y: screen.minY,
+                originX: screen.minX))
 
         for (depth, window) in windows.enumerated() {
             let y = window.frame.maxY
@@ -60,7 +62,8 @@ public func platforms(
             }
             for piece in pieces where piece.1 - piece.0 >= minWidth {
                 result.append(
-                    Platform(id: window.id, minX: piece.0, maxX: piece.1, y: y, originX: window.frame.minX))
+                    Platform(id: window.id, minX: piece.0 + inset, maxX: piece.1 - inset, y: y,
+                        originX: window.frame.minX))
             }
         }
     }

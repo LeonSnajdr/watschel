@@ -76,12 +76,13 @@ public struct World: Sendable {
         }
     }
 
-    public mutating func pet(_ id: Int) {
+    /// - Parameter quietly: no quack, for when the mouse just passes by.
+    public mutating func pet(_ id: Int, quietly: Bool = false) {
         guard let i = index(id) else { return }
         switch ducks[i].state {
         case .rest, .sleep, .walk:
             set(i, .happy, 1.5)
-            events.append(.quack(ducks[i].kind))
+            if !quietly { events.append(.quack(ducks[i].kind)) }
         case .happy, .fall, .held, .hop:
             break
         }

@@ -1,0 +1,21 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - run: ./build.sh
+      # ditto keeps the signature and permissions intact, upload-artifact alone does not.
+      - run: ditto -c -k --keepParent build/Watschel.app Watschel.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Watschel
+          path: Watschel.zip
