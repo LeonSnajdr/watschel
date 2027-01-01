@@ -79,6 +79,8 @@ public struct BallLook: Hashable, Sendable {
 
     /// Twice the radius.
     public let size: Int
+    /// Rows above and below the one in the middle.
+    var middle: Int { Int(Double(size) / 2 + 0.3) }
     /// 0 to 7.
     public var turn = 0
     public var part = Part.plain
@@ -95,7 +97,10 @@ public struct BallLook: Hashable, Sendable {
 
 extension World {
     /// Side of a sprite pixel for everything but chicks.
-    var pixel: CGFloat { 3 * scale }
+    var pixel: CGFloat { Self.crisp(3 * scale) }
+
+    /// Half points are whole pixels on Retina displays, so all sprite pixels get the same size.
+    public static func crisp(_ pixel: CGFloat) -> CGFloat { (pixel * 2).rounded() / 2 }
 
     /// Ducks keep away from the ends of an edge, balls and snow do not.
     public static func inset(_ scale: CGFloat) -> CGFloat { 24 * scale }
@@ -174,7 +179,10 @@ extension World {
         return chain
     }
 
-    private func top(_ ball: RolledBall) -> CGFloat { ball.body.y + 2 * ball.radius * pixel }
+    /// Where the next one lies, which covers the topmost row of the picture.
+    private func top(_ ball: RolledBall) -> CGFloat {
+        ball.body.y + CGFloat(2 * BallLook(radius: ball.radius).middle) * pixel
+    }
 
     private func seat(for i: Int) -> Int? {
         let ball = balls[i]
@@ -471,9 +479,9 @@ extension World {
         }
         if force > 20 { events.append(.puff(balls[i].body.feet, amount: 4 + Int(ball.radius))) }
         balls[i].squashSpeed -= min(force * 0.06, 5)
-        balls[i].speed.y = 0
-        if force > 45 {
-            balls[i].speed.y = force * 0.16
+        balls[i].speed = CGPoint(x: ball.speed.x * (force > 45 ? 0.75 : 1), y: 0)
+        if ball.speed.y < -45 {
+            balls[i].speed.y = -ball.speed.y * 0.16
             balls[i].body.letGo()
         }
     }
@@ -656,6 +664,7 @@ extension World {
             balls.append(ball)
         }
         for level in 1...2 { stayOnTop(balls.count - 3 + level) }
+        balls[balls.count - 3].finished = 0
         makeRoom()
     }
 }

@@ -65,7 +65,7 @@ public struct Duck: Identifiable, Sendable {
 
     /// Angle of the stars around a dizzy head.
     public var stars: CGFloat? {
-        if case .dizzy = state { return (time * 5).truncatingRemainder(dividingBy: 2 * .pi) }
+        if case .dizzy = state, !isStill { return (time * 5).truncatingRemainder(dividingBy: 2 * .pi) }
         return nil
     }
 
@@ -90,8 +90,14 @@ public struct Duck: Identifiable, Sendable {
     /// Stroked while lying on its back.
     var isTickled: Bool { time - touch.lastStroke < 0.35 }
 
+    /// Fast asleep on its back.
+    var liesStill: Bool {
+        guard case .tipped(let since) = state, Tipping.lying.contains(since) else { return false }
+        return isAsleep && !isTickled && feel.joy == 0 && feel.isSettled
+    }
+
     private var eyes: Pose.Eyes {
-        if case .dizzy = state { return .dizzy(Int(time * 13) % 8) }
+        if case .dizzy = state { return .dizzy(isStill ? 0 : Int(time * 13) % 8) }
         if yawn != nil { return .closed }
         if case .tipped = state, !isAsleep { return .happy }
         let smiles = feel.joy > 0.1 || time < smilesUntil

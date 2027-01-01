@@ -229,7 +229,7 @@ public enum Sprites {
     /// the middle of the ball.
     public static func ball(_ look: BallLook) -> [[Character]] {
         let radius = Double(look.size) / 2
-        let middle = Int(radius + 0.3)
+        let middle = look.middle
         var cells: [(x: Int, y: Int, key: Character)] = []
         for y in -middle...middle {
             for x in -middle...middle {

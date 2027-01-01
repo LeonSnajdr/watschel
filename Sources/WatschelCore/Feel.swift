@@ -59,7 +59,7 @@ public struct Feel: Sendable {
         }
         isSettled =
             lift == 0 && abs(squash - goal.squash) < 0.004 && abs(squashSpeed) < 0.03 && abs(lean - goal.lean) < 0.03
-            && tilt == 0 && headTilt == 0 && kick == 0 && goal.kick == 0 && abs(leanSpeed) < 0.2 && abs(swing) < 0.03 && abs(swingSpeed) < 0.2
+            && tilt == (goal.tilt ?? 0) && abs(headTilt - tilt) < 0.001 && kick == 0 && goal.kick == 0 && abs(leanSpeed) < 0.2 && abs(swing) < 0.03 && abs(swingSpeed) < 0.2
         return landed
     }
 

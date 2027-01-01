@@ -68,7 +68,7 @@ extension World {
         // It leans into the hand.
         let pull = min(max(way, -4), 4)
         ducks[i].feel.leanSpeed += pull * (strokes ? 3.2 * (1 - ducks[i].feel.sleepiness * 0.6) : 0.35)
-        if strokes, ducks[i].feel.sleepiness < 0.5 { stayUp(i) }
+        if strokes, ducks[i].feel.sleepiness < 0.5, !ducks[i].bed.isIn { stayUp(i) }
     }
 
     /// Joy and hearts.

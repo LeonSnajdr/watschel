@@ -11,8 +11,7 @@ enum SpriteImages {
     static let dust = image([["d"]], ["d": 0xEDE7DB])
     static let snore = image(Sprites.snore, ["z": 0x8FA3C7])
 
-    /// Half points are whole pixels on Retina displays, so all sprite pixels get the same size.
-    static func crisp(_ pixel: CGFloat) -> CGFloat { (pixel * 2).rounded() / 2 }
+    static func crisp(_ pixel: CGFloat) -> CGFloat { World.crisp(pixel) }
 
     /// Silhouette with an eye, tinted by the menu bar.
     static let menuBarIcon: NSImage = {

@@ -376,6 +376,66 @@ private func isQuack(_ event: Event) -> Bool { if case .quack = event { true } e
 }
 
 @Suite struct SleepTests {
+    private func night() -> World {
+        var world = family(0)
+        world.isNight = true
+        world.run(15)
+        return world
+    }
+
+    /// Otherwise the battery would be empty in the morning.
+    @Test func sleepingOnTheBackIsCalm() {
+        var world = night()
+        _ = world.rub(0, 7)
+        world.run(10)
+        #expect(abs(world.ducks[0].feel.tilt - 1) < 0.01)
+        #expect(world.isCalm && !world.isLively)
+        let picture = world.ducks[0].tipping
+        world.run(5)
+        #expect(world.ducks[0].tipping == picture)
+    }
+
+    @Test func pressingOnTheBackDoesNotTurn() {
+        var world = night()
+        _ = world.rub(0, 7)
+        world.run(3)
+        let isPressed = world.press(world.ducks[0].id)
+        #expect(isPressed)
+        world.run(0.3)
+        #expect(abs(world.ducks[0].feel.tilt - 1) < 0.01)
+    }
+
+    @Test func strokingAfterATapDoesNotWake() {
+        var world = night()
+        _ = world.press(world.ducks[0].id)
+        world.release(world.ducks[0].id)
+        world.run(1)
+        _ = world.rub(0, 1.5)
+        world.run(12)
+        #expect(world.ducks[0].isAsleep)
+    }
+
+    @Test func carryingKeepsAwake() {
+        var world = night()
+        world.wake()
+        for _ in 0..<118 { _ = world.tick(1, platforms: floor) }
+        world.hold(world.ducks[0].id, x: 700, y: 90)
+        world.run(3)
+        world.drop(world.ducks[0].id)
+        world.run(20)
+        #expect(world.ducks[0].feel.sleepiness == 0)
+    }
+
+    @Test func dizzyWithLessMotion() {
+        var world = family(0)
+        world.reducesMotion = true
+        world.set(0, .dizzy, 3)
+        world.run(0.1)
+        let pose = world.ducks[0].pose
+        world.run(0.5)
+        #expect(world.ducks[0].stars == nil && world.ducks[0].pose == pose)
+    }
+
     @Test func nightAndMorning() {
         var world = family()
         world.isNight = true

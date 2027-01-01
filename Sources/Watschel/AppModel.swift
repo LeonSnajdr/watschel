@@ -60,12 +60,14 @@ final class AppModel {
     /// Mama first, then the chicks. Also keeps the clothes of chicks that are not there right now.
     private(set) var outfits: [Outfit] {
         didSet {
+            tipped = [:]
             looks = looks.filter { outfits[$0.key.index] == oldValue[$0.key.index] }
             save(outfits, "outfits")
         }
     }
     private(set) var painted: [Piece] {
         didSet {
+            tipped = [:]
             looks = [:]
             save(painted, "painted")
         }
@@ -100,6 +102,10 @@ final class AppModel {
     @ObservationIgnored private var mouse = CGPoint.zero
     /// When the mouse last moved on a duck.
     @ObservationIgnored private var lastStroke: TimeInterval = 0
+    /// When the mouse button was last down.
+    @ObservationIgnored private var lastPress: TimeInterval = 0
+    /// The last picture of every duck on its back, which may sleep there.
+    @ObservationIgnored private var tipped: [Int: (tipping: Tipping, look: Look, image: CGImage)] = [:]
     /// When the mouse last moved over snow.
     @ObservationIgnored private var lastSnowTouch: TimeInterval = 0
     /// When a bit of snow last flew up.
@@ -192,8 +198,7 @@ final class AppModel {
         // Ducks that come into view again do not wait for the next slow tick.
         on(NSWindow.didChangeOcclusionStateNotification, in: .default) { $0.hurry() }
         on(NSWorkspace.activeSpaceDidChangeNotification, in: workspace) {
-            $0.cancelPress()
-            $0.world.letGo()
+            $0.letGoOfEverything()
             $0.hurry()
         }
         on(NSWorkspace.screensDidSleepNotification, in: workspace) { $0.watch(display: false) }
@@ -223,6 +228,7 @@ final class AppModel {
         hurry()
     }
     func press(_ id: Int) -> Bool {
+        lastPress = ProcessInfo.processInfo.systemUptime
         defer { hurry() }
         return world.press(id)
     }
@@ -241,11 +247,13 @@ final class AppModel {
         world.buildSnowman()
         hurry()
     }
+    var holdsBall: Bool { world.holdsBall }
     func canThrow(_ id: Int) -> Bool { world.canThrow(id) }
 
     /// - Parameter ball: nil takes snow from the window below the mouse.
     func grab(_ ball: Int?, _ time: TimeInterval) {
         let place = NSEvent.mouseLocation
+        lastPress = ProcessInfo.processInfo.systemUptime
         guard world.grab(ball, at: place) else { return }
         trail = [(time, place)]
         hurry()
@@ -385,10 +393,14 @@ final class AppModel {
         let isInBed = duck.wearsNightcap && world.isNight && cuddlesAtNight
         let look = Look(
             index: index, pose: duck.pose, snow: duck.snowOnHead, hat: isInBed ? .nightcap : occasion?.hat(for: duck.kind))
-        // Hardly ever the same twice.
+        // Hardly ever the same twice, unless it sleeps.
         if let tipping = duck.tipping {
-            return SpriteImages.tipped(duck.kind, look.pose, tipping, wearing: wearing(index, hat: look.hat))
+            if let last = tipped[index], last.tipping == tipping, last.look == look { return last.image }
+            let image = SpriteImages.tipped(duck.kind, look.pose, tipping, wearing: wearing(index, hat: look.hat))
+            tipped[index] = (tipping, look, image)
+            return image
         }
+        tipped[index] = nil
         if let known = looks[look] { return known }
         let image = SpriteImages.duck(duck.kind, look.pose, wearing: wearing(index, hat: look.hat), snow: look.snow)
         if looks.count >= 300 { looks = [:] }
@@ -462,17 +474,24 @@ final class AppModel {
     }
 
     private func removePanels() {
-        // A carried duck would never hear that the mouse was released.
-        for duck in world.ducks { world.drop(duck.id) }
-        cancelPress()
-        world.letGo()
+        letGoOfEverything()
         panels.values.forEach { $0.close() }
         panels = [:]
         snow.hide()
     }
 
+    /// For when nobody would hear that the mouse was released.
+    private func letGoOfEverything() {
+        for duck in world.ducks { world.drop(duck.id) }
+        cancelPress()
+        world.letGo()
+    }
+
     private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
+        // Usually the event comes first, and only that one knows how fast something was thrown.
+        if NSEvent.pressedMouseButtons & 1 == 1 { lastPress = now }
+        if now - lastPress > 0.3 { letGoOfEverything() }
         if now - lastClock >= 1 {
             lastClock = now
             updateCalendar()
@@ -492,8 +511,6 @@ final class AppModel {
         world.grounds = world.hasSnow ? windows + openFloors : []
         world.snowRate = weather
         world.hiddenAreas = coveredScreens
-        // Nobody told us that the mouse button went up.
-        if world.holdsBall, NSEvent.pressedMouseButtons & 1 == 0 { world.letGo() }
         for event in world.tick(now - lastTick, platforms: edges) { react(to: event) }
         if world.hasSnow {
             let isFree = NSEvent.pressedMouseButtons == 0 && world.isOnSnow(mouse) && world.duck(at: mouse) == nil
@@ -570,6 +587,7 @@ final class AppModel {
         occasion = reason
         fireworks = rockets
         world.occasion = reason
+        tipped = [:]
         looks = [:]
         updateWeather()
     }

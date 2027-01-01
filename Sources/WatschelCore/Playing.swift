@@ -159,7 +159,7 @@ extension World {
     }
 
     private mutating func startSnowman() {
-        guard !sleeping, mood != .cuddly, bread.isEmpty, heldBall == nil, let mama = ducks.first, case .rest = mama.state else { return }
+        guard !sleeping, mood != .cuddly, bread.isEmpty, heldBall == nil, let mama = ducks.first, case .rest = mama.state, isFree(0) else { return }
         let room = Self.roomForSnowman * scale
         guard let platform = platforms.first(where: { $0.id == mama.body.platformID && $0.contains(mama.body.x) }),
             platform.width >= room
@@ -184,11 +184,12 @@ extension World {
 
     /// Mama rolls the first ball, chicks the others from the opposite side.
     private mutating func chooseBuilder(_ platform: Platform) {
-        let helpers = ducks.indices.filter { canBuild($0, platform) }
+        let helpers = ducks.indices.filter { canBuild($0, platform) && isFree($0) }
         let number = snowman!.balls.count
-        // Small chicks need a while from the other end of the screen.
+        // Small chicks need a while from the other end of the screen, and somebody may be played with.
         let isSomebodyComing = ducks.contains { duck in
-            switch duck.state {
+            if duck.isTouched { return !duck.stays }
+            return switch duck.state {
             case .walk, .hop, .fall: !duck.stays && !helpers.contains { ducks[$0].id == duck.id }
             default: false
             }

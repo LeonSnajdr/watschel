@@ -21,6 +21,8 @@ final class SnowLayer {
 
     private var strips: [Strip] = []
     private var drawn: Drawn?
+    /// The mouse button went down there. Its panel only hears that it goes up again as long as it is not closed.
+    private var pressed: [GripPanel] = []
     private unowned let model: AppModel
 
     init(model: AppModel) { self.model = model }
@@ -29,6 +31,7 @@ final class SnowLayer {
     ///   - edges: what can be seen of the windows, `inset` shorter at both ends.
     ///   - mouse: where the snow rises a little to meet it.
     func show(_ snow: Snow, edges: [Platform], inset: CGFloat, mouse: CGPoint?) {
+        closePressed()
         let bump = mouse.map { CGPoint(x: ($0.x / Snow.column).rounded() * Snow.column, y: 0) }
         let now = Drawn(version: snow.version, edges: edges, bump: bump)
         guard drawn != now else { return }
@@ -55,11 +58,11 @@ final class SnowLayer {
             strips[used].grip.show(steps, at: CGPoint(x: x, y: edge.y))
             used += 1
         }
-        // The mouse button went down there, so it has to stay until it goes up again.
-        while strips.count > used, strips.last?.grip.isPressed == false { close(strips.removeLast()) }
+        while strips.count > used { close(strips.removeLast()) }
     }
 
     func hide() {
+        closePressed()
         strips.forEach(close)
         strips = []
         drawn = nil
@@ -75,7 +78,17 @@ final class SnowLayer {
 
     private func close(_ strip: Strip) {
         strip.panel.close()
-        strip.grip.close()
+        guard strip.grip.isPressed else { return strip.grip.close() }
+        strip.grip.orderOut(nil)
+        pressed.append(strip.grip)
+    }
+
+    private func closePressed() {
+        pressed.removeAll { grip in
+            guard !grip.isPressed || !model.holdsBall else { return false }
+            grip.close()
+            return true
+        }
     }
 }
 
@@ -102,7 +115,7 @@ private final class GripPanel: NSPanel {
     /// - Parameter place: the left end on the edge.
     func show(_ steps: [Int], at place: CGPoint) {
         let height = CGFloat(steps.max() ?? 0) * Snow.step - Self.bottom
-        guard height > 0 else { return isPressed ? () : orderOut(nil) }
+        guard height > 0 else { return orderOut(nil) }
         let frame = CGRect(
             x: place.x, y: place.y + Self.bottom, width: CGFloat(steps.count) * Snow.column, height: height)
         if frame != self.frame { setFrame(frame, display: true) }
@@ -115,12 +128,11 @@ private final class GripPanel: NSPanel {
 
     private func cover(_ steps: [Int]) {
         guard let root = view.layer else { return }
-        // Short pieces, so that they are about as high as the snow.
+        // Not a bit higher than the snow.
         var pieces: [(first: Int, count: Int, step: Int)] = []
         for (i, step) in steps.enumerated() where step > 2 {
-            if let last = pieces.last, last.first + last.count == i, last.count < 8 {
+            if let last = pieces.last, last.first + last.count == i, last.step == step {
                 pieces[pieces.count - 1].count += 1
-                pieces[pieces.count - 1].step = max(last.step, step)
             } else {
                 pieces.append((i, 1, step))
             }

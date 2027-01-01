@@ -248,6 +248,18 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         #expect(world.balls.isEmpty)
     }
 
+    @Test func fastOnesComeToRest() {
+        let wide = Platform(id: -1, minX: 24, maxX: 9000, y: 70, originX: 0)
+        var world = winter()
+        let ball = world.add(5, x: 300, on: wide)
+        _ = world.grab(ball, at: CGPoint(x: 300, y: 70))
+        world.pull(from: CGPoint(x: 300, y: 70), to: CGPoint(x: 300, y: 200), 0.5)
+        world.letGo(speed: CGPoint(x: 3000, y: 0))
+        world.run(8, [wide])
+        #expect(world.ball(ball)?.speed == .zero)
+        #expect(world.ballsAreCalm)
+    }
+
     @Test func rollsOutAndRests() {
         var world = winter()
         let ball = world.add(4, x: 500)
@@ -402,6 +414,47 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         }
         #expect(world.balls.count <= 13)
         #expect(ids.allSatisfy { world.ball($0) != nil })
+    }
+
+    /// The fifth snowman takes the place of the oldest one.
+    @Test func newSnowmanStays() {
+        var world = winter()
+        for i in 0..<5 {
+            var body = Body(x: 400 + CGFloat(i) * 120, y: 400)
+            body.land(on: edge, x: body.x)
+            world.handOver(Snowman(id: world.newID(), body: body))
+            world.run(5)
+        }
+        #expect(world.balls.count == 12)
+        #expect(world.balls.map(\.body.x).max() == 880)
+        #expect(world.balls.map(\.body.x).min() == 520)
+    }
+
+    @Test(arguments: [0.5, 0.87, 1, 1.74, 2] as [CGFloat]) func picturesTouch(scale: CGFloat) {
+        var world = winter(scale: scale)
+        for radius in [2.3, 3.4, 4.2, 5.74] as [CGFloat] {
+            world.balls = []
+            let low = world.add(radius, x: 600)
+            let high = world.add(3, x: 600)
+            world.balls[1].below = low
+            world.run(0.1)
+            let rows = CGFloat(Sprites.ball(world.look(world.ball(low)!)).count)
+            let gap = world.ball(high)!.body.y - 400 - rows * World.crisp(3 * scale)
+            #expect(abs(gap + World.crisp(3 * scale)) < 0.01)
+        }
+    }
+
+    @Test func nobodyIsTakenAwayWhilePressed() {
+        let narrow = Platform(id: 7, minX: 50, maxX: 150, y: 300, originX: 30)
+        var world = winter()
+        world.setStays(world.ducks[0].id, false)
+        world.put(world.ducks[0].id, at: CGPoint(x: 100, y: 310))
+        for _ in 0..<60 { _ = world.tick(1.0 / 60, platforms: [floor, edge, narrow]) }
+        let isPressed = world.press(world.ducks[0].id)
+        #expect(isPressed)
+        world.buildSnowman()
+        world.run(2, [floor, edge, narrow])
+        #expect(world.ducks[0].body.feet.y == 300)
     }
 
     @Test func snowEnds() {

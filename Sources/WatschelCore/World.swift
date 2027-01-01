@@ -76,7 +76,7 @@ public struct World: Sendable {
     public var isCalm: Bool {
         bread.isEmpty && snowballs.isEmpty && snowman == nil && ballsAreCalm
             && ducks.allSatisfy { duck in
-                guard case .rest = duck.state else { return false }
+                if case .rest = duck.state {} else if !duck.liesStill { return false }
                 let feel = duck.feel
                 return feel.isSettled && !duck.isTouched && [0, 1].contains(feel.sleepiness) && feel.tuck == 1 && duck.yawn == nil
                     && duck.snow == 0 && duck.throwsAt == nil
@@ -86,7 +86,8 @@ public struct World: Sendable {
     public var isLively: Bool {
         !ballsAreCalm || ducks.contains { duck in
             switch duck.state {
-            case .held, .dizzy, .tipped: return true
+            case .held, .dizzy: return true
+            case .tipped: return !duck.liesStill
             default: return duck.touch.isPressed || duck.feel.joy > 0 || !duck.feel.isSettled
             }
         }
@@ -167,6 +168,7 @@ public struct World: Sendable {
     public mutating func drop(_ id: Int) {
         guard let i = index(id), case .held = ducks[i].state else { return }
         ducks[i].state = .fall
+        if ducks[i].feel.sleepiness < 0.3 { stayUp(i) }
         // Let go in front of a window: back up to its edge, if that is not too far.
         let body = ducks[i].body
         let edge = platforms
@@ -262,6 +264,7 @@ public struct World: Sendable {
         }
 
         guard let platform = ducks[i].body.ride(platforms) else {
+            ducks[i].onBack = false
             ducks[i].state = .fall
             return
         }
@@ -328,6 +331,7 @@ public struct World: Sendable {
         ducks[i].isStill = reducesMotion
         guard !reducesMotion else { return ducks[i].feel.freeze() }
         var goal = Feel.Goal()
+        if case .tipped(let since) = duck.state { setTipping(&goal, duck, since) }
         if case .held = duck.state {
             goal.squash = 1.09
             goal.kick = duck.isAsleep ? 0 : 0.8
@@ -336,8 +340,8 @@ public struct World: Sendable {
             goal.squash = 0.6
         } else if case .dizzy = duck.state {
             goal.squash = 0.9
-        } else if case .tipped(let since) = duck.state {
-            setTipping(&goal, duck, since)
+        } else if case .tipped = duck.state {
+            // Only as round as it is.
         } else if duck.isStroked {
             goal.squash = 0.95 - 0.12 * duck.feel.joy
         }
