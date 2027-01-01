@@ -84,9 +84,9 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
 
     @Test func wakingUpDoesNotTeleport() {
         var world = family(on: build([]))
-        let x = world.ducks[0].body.x
+        world.call(toFloor: -1)
         _ = world.tick(50_000, platforms: build([]))
-        #expect(abs(world.ducks[0].body.x - x) < 20)
+        #expect(world.ducks[0].pose == .flap, "still in the middle of the hop")
     }
 
     @Test func returnsAfterDisplayIsUnplugged() {
