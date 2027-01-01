@@ -78,7 +78,7 @@ final class AppModel {
     /// The piece being painted right now.
     var draft: Draft? {
         didSet {
-            if draft?.cells != oldValue?.cells { defaults.set(try? JSONEncoder().encode(draft), forKey: "draft") }
+            if draft?.cells != oldValue?.cells || draft?.name != oldValue?.name { defaults.set(try? JSONEncoder().encode(draft), forKey: "draft") }
         }
     }
     /// The duck and the kind of clothes shown in the wardrobe.
