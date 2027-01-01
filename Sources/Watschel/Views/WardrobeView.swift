@@ -172,13 +172,13 @@ struct WardrobeView: View {
                     } else {
                         GlassButton(title: "Abbrechen", symbol: "xmark", id: "middle", namespace: glass) {
                             withAnimation(Self.spring) {
-                                if draft.isChanged { asks = true } else { model.draft = nil }
+                                if model.draft?.isChanged == true { asks = true } else { model.draft = nil }
                             }
                         }
                         .keyboardShortcut(isNaming ? nil : .cancelAction)
                     }
                     GlassButton(title: "Fertig", symbol: "checkmark", id: "main", namespace: glass, tint: .duckGreen) {
-                        finish(draft)
+                        finish()
                     }
                     .disabled(draft.isEmpty)
                     // Return answers no question, and in the name field it only ends typing.
@@ -356,7 +356,9 @@ struct WardrobeView: View {
 
     /// Takes the place of the family.
     private func nameField(_ draft: Draft) -> some View {
-        TextField("Name", text: binding(draft).name, prompt: Text(missesName ? "Wie heißt dein Teil?" : "Name"))
+        // Changes only the name, whatever was painted since this view was made.
+        let name = Binding(get: { (model.draft ?? draft).name }, set: { model.draft?.name = $0 })
+        return TextField("Name", text: name, prompt: Text(missesName ? "Wie heißt dein Teil?" : "Name"))
             .textFieldStyle(.plain)
             .font(.system(size: 14, weight: .semibold))
             .multilineTextAlignment(.center)
@@ -382,7 +384,9 @@ struct WardrobeView: View {
         Binding(get: { model.draft ?? draft }, set: { if model.draft != nil { model.draft = $0 } })
     }
 
-    private func finish(_ draft: Draft) {
+    /// Takes the draft from the model, because a keyboard shortcut can still hold the action of an older view.
+    private func finish() {
+        guard let draft = model.draft, !draft.isEmpty else { return }
         guard draft.hasName else {
             missesName = true
             isNaming = true
