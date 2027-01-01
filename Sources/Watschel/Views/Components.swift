@@ -68,6 +68,33 @@ struct ChickStepper: View {
     }
 }
 
+/// Picture with a title below, for choosing something.
+struct PictureTile<Picture: View>: View {
+    let title: String
+    let isSelected: Bool
+    var width: CGFloat = 86
+    var height: CGFloat = 86
+    @ViewBuilder var picture: Picture
+
+    var body: some View {
+        VStack(spacing: 4) {
+            picture
+                .frame(width: width, height: height)
+                .background(.quaternary.opacity(0.6))
+                .clipShape(.rect(cornerRadius: 18))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18).strokeBorder(Color.duckGreen, lineWidth: isSelected ? 3 : 0)
+                }
+                .highlightsHover(in: AnyShape(.rect(cornerRadius: 18)))
+            Text(title)
+                .font(.system(size: 11.5))
+                .foregroundStyle(isSelected ? .primary : .secondary)
+                .lineLimit(1)
+        }
+        .contentShape(.rect)
+    }
+}
+
 /// The one big button of a window.
 struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

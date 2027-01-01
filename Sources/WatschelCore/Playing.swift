@@ -101,15 +101,22 @@ extension World {
 
 extension World {
     private static let roomForSnowman: CGFloat = 220
+    /// In points, about four minutes of snow.
+    private static let snowForSnowman: CGFloat = 4
 
-    /// Whether there is any place wide enough.
+    private func hasRoomForSnowman(_ platform: Platform) -> Bool {
+        platform.width >= Self.roomForSnowman * scale
+            && snow.depth(platform.id, from: platform.minX, to: platform.maxX) >= Self.snowForSnowman
+    }
+
+    /// Whether there is any place wide enough with enough snow.
     public var canBuildSnowman: Bool {
         guard hasSnow, !sleeping, mood != .cuddly, bread.isEmpty, snowman == nil,
             let mama = ducks.first, ducks.contains(where: { !$0.stays })
         else { return false }
         // Mama goes to another place if hers is too narrow, unless she has to stay.
         return platforms.contains {
-            $0.width >= Self.roomForSnowman * scale && (!mama.stays || $0.id == mama.body.platformID && $0.contains(mama.body.x))
+            hasRoomForSnowman($0) && (!mama.stays || $0.id == mama.body.platformID && $0.contains(mama.body.x))
         }
     }
 
@@ -162,9 +169,9 @@ extension World {
         guard !sleeping, mood != .cuddly, bread.isEmpty, heldBall == nil, let mama = ducks.first, case .rest = mama.state, isFree(0) else { return }
         let room = Self.roomForSnowman * scale
         guard let platform = platforms.first(where: { $0.id == mama.body.platformID && $0.contains(mama.body.x) }),
-            platform.width >= room
+            hasRoomForSnowman(platform)
         else {
-            if let other = platforms.filter({ $0.width >= room }).max(by: { $0.width < $1.width }), !mama.stays {
+            if let other = platforms.filter(hasRoomForSnowman).max(by: { $0.width < $1.width }), !mama.stays {
                 hop(0, to: other, x: (other.minX + other.maxX) / 2)
             } else {
                 wantsSnowman = false

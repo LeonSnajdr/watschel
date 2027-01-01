@@ -17,6 +17,8 @@ public enum Event: Equatable, Sendable {
     case munch
     /// Snow flies up.
     case puff(CGPoint, amount: Int = 14)
+    /// A flake lands there in `Snow.flight` seconds.
+    case flake(CGPoint)
     case confetti(CGPoint)
     case heart(CGPoint)
     /// A big one with many small ones around it.
@@ -48,6 +50,8 @@ public struct World: Sendable {
             snowballs = []
             balls = []
             heldBall = nil
+            heap = SnowHeap()
+            hoveredBall = nil
             snow = Snow()
             wantsSnowman = false
         }
@@ -62,10 +66,14 @@ public struct World: Sendable {
     public internal(set) var snowballs: [Snowball] = []
     public internal(set) var balls: [RolledBall] = []
     var heldBall: Int?
+    /// The one below the mouse.
+    public internal(set) var hoveredBall: Int?
+    var heap = SnowHeap()
+    /// To notice a double click.
+    var lastBallClick: (id: Int, time: TimeInterval)?
     /// From the held ball to the mouse.
     var grip = CGPoint.zero
     var grabbedAt = CGPoint.zero
-    var lastRevenge = -TimeInterval.infinity
     /// Parts of the screen where nothing is shown right now.
     public var hiddenAreas: [CGRect] = []
     var wantsSnowman = false
@@ -79,12 +87,12 @@ public struct World: Sendable {
                 if case .rest = duck.state {} else if !duck.liesStill { return false }
                 let feel = duck.feel
                 return feel.isSettled && !duck.isTouched && [0, 1].contains(feel.sleepiness) && feel.tuck == 1 && duck.yawn == nil
-                    && duck.snow == 0 && duck.throwsAt == nil
+                    && duck.snow == 0
             }
     }
     /// Somebody is touched or still swings, which needs the smoothest pictures.
     public var isLively: Bool {
-        !ballsAreCalm || ducks.contains { duck in
+        !ballsAreCalm || heap.isMoving || ducks.contains { duck in
             switch duck.state {
             case .held, .dizzy: return true
             case .tipped: return !duck.liesStill

@@ -89,6 +89,10 @@ final class AppModel {
     /// Counts up when something outside the wardrobe wants to be shown in it.
     private(set) var wardrobeRequests = 0
     @ObservationIgnored var openWardrobe: () -> Void = {}
+    /// For trying things out, until the app quits.
+    private(set) var tryout = Tryout()
+    @ObservationIgnored var openDeveloper: () -> Void = {}
+    @ObservationIgnored var openWelcome: () -> Void = {}
 
     // MARK: Internals
 
@@ -110,6 +114,8 @@ final class AppModel {
     @ObservationIgnored private var lastSnowTouch: TimeInterval = 0
     /// When a bit of snow last flew up.
     @ObservationIgnored private var lastPuff: TimeInterval = 0
+    /// When a flake last was seen landing.
+    @ObservationIgnored private var lastFlake: TimeInterval = 0
     @ObservationIgnored private var displayIsOn = true
     /// False while somebody else uses the Mac.
     @ObservationIgnored private var sessionIsActive = true
@@ -242,6 +248,12 @@ final class AppModel {
     }
     func setStays(_ id: Int, _ stays: Bool) { world.setStays(id, stays) }
     var hasSnow: Bool { world.hasSnow }
+    func tidy(_ ball: Int) {
+        world.tidy(ball)
+        hurry()
+    }
+    /// The one closest to the mouse, because several can be in reach.
+    func ball(near ball: Int) -> Int { world.ball(at: NSEvent.mouseLocation) ?? ball }
     var canBuildSnowman: Bool { world.canBuildSnowman }
     func buildSnowman() {
         world.buildSnowman()
@@ -254,7 +266,7 @@ final class AppModel {
     func grab(_ ball: Int?, _ time: TimeInterval) {
         let place = NSEvent.mouseLocation
         lastPress = ProcessInfo.processInfo.systemUptime
-        guard world.grab(ball, at: place) else { return }
+        guard world.grab(ball.map { world.ball(at: place) ?? $0 }, at: place) else { return }
         trail = [(time, place)]
         hurry()
     }
@@ -441,7 +453,7 @@ final class AppModel {
     private func updatePace(_ now: TimeInterval) {
         if !isVisible {
             setPace(1)
-        } else if world.isLively || now - lastStroke < 0.5 {
+        } else if world.isLively || now - lastStroke < 0.5 || !world.heapLook.isEmpty && now - lastSnowTouch < 0.5 {
             setPace(1.0 / 60)
         } else {
             setPace(world.isCalm && now - max(lastWindowChange, lastSnowTouch) >= 0.5 ? 1.0 / 10 : 1.0 / 30)
@@ -506,17 +518,12 @@ final class AppModel {
                 headroom: 66 * size, minWidth: 90 * size, inset: inset)
         }
         followMouse(now)
-        // Also without falling flakes, otherwise saving energy would take everything away.
-        world.hasSnow = snowSettles && weather > 0 && Season(month: month) == .winter
-        world.grounds = world.hasSnow ? windows + openFloors : []
-        world.snowRate = weather
+        updateSnow()
         world.hiddenAreas = coveredScreens
         for event in world.tick(now - lastTick, platforms: edges) { react(to: event) }
         if world.hasSnow {
-            let isFree = NSEvent.pressedMouseButtons == 0 && world.isOnSnow(mouse) && world.duck(at: mouse) == nil
             snow.show(
-                world.snow, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) }, inset: inset,
-                mouse: isFree && !world.reducesMotion ? mouse : nil)
+                world, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) }, showsGrip: tryout.showsGrips)
         } else {
             snow.hide()
         }
@@ -526,19 +533,26 @@ final class AppModel {
         updatePace(now)
     }
 
+    private func updateSnow() {
+        // Also without falling flakes, otherwise saving energy would take everything away.
+        world.hasSnow = tryout.hasSnow || snowSettles && weather > 0 && Season(month: month) == .winter
+        world.grounds = world.hasSnow ? windows + openFloors : []
+        world.snowRate = (tryout.hasSnow ? max(weather, 1) : weather) * tryout.pace
+    }
+
     /// Only the position is read, so no permission is needed.
     private func followMouse(_ now: TimeInterval) {
         let place = NSEvent.mouseLocation
         let way = place.x - mouse.x
-        let last = mouse
+        let hasMoved = place != mouse
         mouse = place
-        guard way != 0, NSEvent.pressedMouseButtons == 0, !isCovered(place) else { return }
-        guard let duck = world.duck(at: place) else {
-            world.sweep(from: last, to: place, in: now - lastTick)
-            // Wiping is only noticed if somebody looks often enough.
-            if world.isOnSnow(place) { lastSnowTouch = now }
-            return
-        }
+        guard NSEvent.pressedMouseButtons == 0, !isCovered(place) else { return world.hover(nil, now - lastTick) }
+        // Ducks come first.
+        let duck = world.duck(at: place)
+        world.hover(duck == nil ? place : nil, now - lastTick)
+        // The snow only follows the mouse if somebody looks often enough.
+        if hasMoved, duck == nil, world.isNearSnow(place) { lastSnowTouch = now }
+        guard way != 0, let duck else { return }
         lastStroke = now
         world.stroke(duck, by: way, in: min(now - lastTick, 0.1))
     }
@@ -569,7 +583,7 @@ final class AppModel {
 
     private func updateCalendar() {
         let time = Clock.now
-        let reason = celebrates ? Occasion(at: time, days: specialDays) : nil
+        let reason = tryout.occasion ?? (celebrates ? Occasion(at: time, days: specialDays) : nil)
         // Nobody goes to bed before midnight on New Year's Eve.
         let current = sleepAtNight ? DayPhase(time, isLate: reason == .newYear) : nil
         world.isNight = current?.isNight == true
@@ -581,7 +595,7 @@ final class AppModel {
         let minute = Calendar.current.component(.minute, from: time)
         let isMidnight = hour == 23 && minute >= 55 || hour == 0 && minute < 20
         let rockets: Sky.Fireworks? = reason != .newYear || (1..<18).contains(hour) ? nil : isMidnight ? .many : .few
-        let now = Self.currentMonth()
+        let now = tryout.month ?? Self.currentMonth()
         guard now != month || reason != occasion || rockets != fireworks else { return }
         month = now
         occasion = reason
@@ -600,9 +614,14 @@ final class AppModel {
             guard !isCovered(place), amount > 5 || now - lastPuff > 0.15 else { return }
             if amount <= 5 { lastPuff = now }
             BurstPanel.snow(at: place, amount: amount, overFullScreen: !hideInFullScreen)
+        case .flake(let place):
+            let now = ProcessInfo.processInfo.systemUptime
+            guard isVisible, !isCovered(place), now - lastFlake > 0.15 else { return }
+            lastFlake = now
+            weatherPanels.land(at: place)
         case .confetti(let place):
-            guard let occasion, !isCovered(place) else { return }
-            BurstPanel.confetti(occasion, at: place, overFullScreen: !hideInFullScreen)
+            guard !isCovered(place) else { return }
+            BurstPanel.confetti(occasion ?? .birthday, at: place, overFullScreen: !hideInFullScreen)
         case .heart(let place): rise(SpriteImages.heart, at: place, speed: 9)
         case .bigHeart(let place):
             rise(SpriteImages.heart, pixel: 4.5, at: place, speed: 2.4)
@@ -675,7 +694,10 @@ final class AppModel {
         }
         for ball in world.balls {
             let look = world.look(ball)
-            show(ball.id, SpriteImages.ball(look), at: world.feet(ball), shape: SpritePanel.Shape(squash: ball.squash)) {
+            let image = ball.id == world.hoveredBall ? SpriteImages.ringed(look) : SpriteImages.ball(look)
+            let shape = SpritePanel.Shape(
+                squash: ball.squash, reach: RolledBall.room, showsReach: tryout.showsGrips)
+            show(ball.id, image, at: world.feet(ball), shape: shape) {
                 GrabView("Schneekugel", ball: ball.id, model: self)
             }
             // Ducks come first, and the one in the hand is in front of everything.
@@ -718,4 +740,109 @@ final class AppModel {
         openWardrobe()
     }
     func stays(_ id: Int) -> Bool { world.ducks.first { $0.id == id }?.stays ?? false }
+}
+
+// MARK: - Trying things out
+
+/// What the developer window pretends. The real settings stay as they are.
+struct Tryout {
+    var month: Int?
+    /// The inner nil is an ordinary day.
+    var occasion: Occasion??
+    /// Snow in every season.
+    var hasSnow = false
+    var pace: CGFloat = 1
+    var showsGrips = false
+}
+
+extension AppModel {
+    func setSnow(_ share: CGFloat) {
+        letItSnow()
+        world.fillSnow(share)
+        hurry()
+    }
+
+    func setSnowPace(_ pace: CGFloat) {
+        tryout.pace = pace
+        if pace > 1 { letItSnow() }
+    }
+
+    func addBall() {
+        letItSnow()
+        world.addBall()
+        hurry()
+    }
+
+    func addSnowman() {
+        letItSnow()
+        world.addSnowman()
+        hurry()
+    }
+
+    func letADuckThrow() {
+        letItSnow()
+        throwSnowball()
+    }
+
+    private func letItSnow() {
+        tryout.hasSnow = true
+        updateSnow()
+    }
+
+    func toggleGrips() { tryout.showsGrips.toggle() }
+
+    func setMonth(_ month: Int) {
+        tryout.month = month
+        tryout.hasSnow = false
+        updateCalendar()
+    }
+
+    func setOccasion(_ occasion: Occasion?) {
+        tryout.occasion = .some(occasion)
+        // Only then there are many rockets.
+        if occasion == .newYear { Clock.turn(to: 23 * 60 + 55) }
+        updateCalendar()
+        switch occasion {
+        case .birthday: show(.confetti)
+        case .anniversary: show(.hearts)
+        case .newYear: show(.fireworks)
+        case nil: break
+        }
+    }
+
+    /// - Parameter minutes: since midnight.
+    func setTime(_ minutes: Int) {
+        Clock.turn(to: minutes)
+        updateCalendar()
+        hurry()
+    }
+
+    func perform(_ act: Act, chicks: Bool?) {
+        world.perform(act, chicks: chicks)
+        hurry()
+    }
+
+    enum Effect { case hearts, confetti, fireworks, puff }
+
+    func show(_ effect: Effect) {
+        guard let mama = world.ducks.first else { return }
+        let place = CGPoint(x: mama.body.x, y: mama.body.y + 60 * size)
+        switch effect {
+        case .hearts: react(to: .bigHeart(place))
+        case .confetti: react(to: .confetti(place))
+        case .puff: react(to: .puff(place, amount: 30))
+        case .fireworks: weatherPanels.launchRockets()
+        }
+    }
+
+    func endTryout() {
+        tryout = Tryout()
+        Clock.reset()
+        // Takes everything away that was made of it.
+        world.hasSnow = false
+        updateSnow()
+        updateCalendar()
+        if !world.isNight { world.wake() }
+        hurry()
+    }
 }

@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.openWardrobe = { [weak self] in self?.showWardrobe() }
+        model.openWelcome = { [weak self] in self?.showWelcome() }
+        model.openDeveloper = { [weak self] in self?.showDeveloper() }
         statusMenu = StatusMenu(
             model: model, openSettings: { [weak self] in self?.showSettings() },
             openWelcome: { [weak self] in self?.showWelcome() })
@@ -66,10 +68,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         show("Kleiderschrank") { WardrobeView().environment(self.model) }
     }
 
+    private func showDeveloper() {
+        show("Entwickler") { DeveloperView().environment(self.model).environment(self.updater) }
+    }
+
     private func show(_ title: String, @ViewBuilder content: () -> some View) {
         let window = windows[title] ?? .card(title, content: content())
         // An empty toolbar moves the window buttons into our inset card and makes the corners rounder.
-        if title == "Kleiderschrank", window.toolbar == nil { window.toolbar = NSToolbar() }
+        if ["Kleiderschrank", "Entwickler"].contains(title), window.toolbar == nil { window.toolbar = NSToolbar() }
         windows[title] = window
         // A menu bar app is never active by itself, so its windows would open behind others.
         NSApp.activate(ignoringOtherApps: true)

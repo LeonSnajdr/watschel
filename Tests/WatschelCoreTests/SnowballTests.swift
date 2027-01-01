@@ -67,8 +67,9 @@ private func winter(chicks: Int = 0, scale: CGFloat = 1, seed: UInt64 = 1, x: CG
     world.grounds = [window]
     world.run(3)
     for duck in world.ducks { world.setStays(duck.id, true) }
-    for _ in 0..<300 { _ = world.tick(1, platforms: [floor, edge]) }
-    world.run(5)
+    world.run(2)
+    world.fillSnow(0.6)
+    world.run(0.1)
     return world
 }
 
@@ -86,10 +87,8 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         let ball = world.balls[0]
         #expect(ball.body.y == 400)
         #expect(abs(ball.body.x - 560) < 2)
-        // A little is new and a little is lost in the beginning.
-        let taken = (before - total(world.snow)) / 9
-        #expect(abs(taken - ball.area) < ball.area * 0.25)
-        #expect(ball.radius > 3.5 && ball.radius < 6)
+        #expect(total(world.snow) < before)
+        #expect(ball.radius > 3.5 && ball.radius <= 6)
         #expect(ball.turn > 1)
     }
 
@@ -152,34 +151,148 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         var world = winter()
         let beside = world.grab(nil, at: CGPoint(x: 500, y: 430))
         #expect(!beside)
-        world.sweep(from: CGPoint(x: 480, y: 404), to: CGPoint(x: 560, y: 404), in: 0.05)
-        let wiped = world.grab(nil, at: CGPoint(x: 520, y: 404))
-        #expect(!wiped)
+        world.fillSnow(0)
+        let bare = world.grab(nil, at: CGPoint(x: 520, y: 404))
+        #expect(!bare)
+        world.fillSnow(1)
         world.hasSnow = false
         let gone = world.grab(nil, at: CGPoint(x: 800, y: 404))
         #expect(!gone)
     }
 
-    @Test func onlyAFastMouseWipes() {
+    /// Nobody has to hit the few points of snow exactly.
+    @Test func snowRisesToMeetASlowMouse() {
         var world = winter()
-        world.sweep(from: CGPoint(x: 500, y: 404), to: CGPoint(x: 520, y: 404), in: 0.1)
-        #expect(world.snow.height(5, at: 510) > 5)
-        world.sweep(from: CGPoint(x: 500, y: 380), to: CGPoint(x: 520, y: 430), in: 0.01)
-        #expect(world.snow.height(5, at: 510) > 5)
-        let first = world.grab(nil, at: CGPoint(x: 800, y: 404))
-        #expect(first)
-        world.sweep(from: CGPoint(x: 500, y: 404), to: CGPoint(x: 560, y: 404), in: 0.05)
-        #expect(world.snow.height(5, at: 530) > 5)
+        func look(_ world: World) -> SnowStrip { world.snowStrip(edge) }
+        let before = look(world)
+        // Just passing by.
+        for i in 0..<60 {
+            world.hover(CGPoint(x: 330 + CGFloat(i) * 12, y: 406), 1.0 / 60)
+            world.run(1.0 / 60)
+            #expect(world.heapLook.isEmpty)
+        }
+        for _ in 0..<60 { world.hover(CGPoint(x: 700, y: 406), 1.0 / 60) }
+        #expect(!world.heapLook.isEmpty && !world.isLively)
+        let after = look(world)
+        #expect(after.x == before.x && after.steps.count == before.steps.count)
+        #expect(after.steps.max()! >= before.steps.max()! + 8)
+        #expect(after.grip.max()! > after.steps.max()!)
+        let high = world.grab(nil, at: CGPoint(x: 706, y: 428))
+        #expect(high)
+        #expect(world.balls[0].body.x == 700)
+        #expect(world.heapLook.isEmpty)
         world.letGo()
-        world.sweep(from: CGPoint(x: 500, y: 404), to: CGPoint(x: 560, y: 404), in: 0.05)
-        #expect(world.snow.height(5, at: 530) == 0)
+        world.run(3)
+        // And down again.
+        for _ in 0..<60 { world.hover(CGPoint(x: 500, y: 406), 1.0 / 60) }
+        #expect(!world.heapLook.isEmpty)
+        for _ in 0..<60 { world.hover(CGPoint(x: 500, y: 600), 1.0 / 60) }
+        #expect(world.heapLook.isEmpty)
+    }
+
+    @Test func aClickMakesABall() {
+        var world = winter()
+        let isHeld = world.grab(nil, at: CGPoint(x: 500, y: 406))
+        #expect(isHeld)
+        world.letGo()
+        world.run(2)
+        #expect(world.balls.count == 1)
+        #expect(world.balls[0].body.feet == CGPoint(x: 500, y: 400))
+        #expect(world.balls[0].radius > 2.5)
+        #expect(world.ballsAreCalm)
+        // It lies in a small hollow.
+        #expect(world.snow.height(5, at: 500) < 3)
+    }
+
+    @Test func noWallsBesideTracks() {
+        var world = winter()
+        world.fillSnow(1)
+        world.add(5, x: 500)
+        world.add(5, x: 536)
+        world.run(1)
+        let steps = world.snowStrip(edge).steps
+        #expect(steps.min()! <= 2)
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { abs($0 - $1) <= 4 })
+    }
+
+    @Test func aroundTheBallIsEnough() {
+        var world = winter()
+        let first = world.add(3, x: 500)
+        let second = world.add(3, x: 530)
+        #expect(world.ball(at: CGPoint(x: 484, y: 409)) == first)
+        #expect(world.ball(at: CGPoint(x: 513, y: 409)) == first)
+        #expect(world.ball(at: CGPoint(x: 517, y: 409)) == second)
+        #expect(world.ball(at: CGPoint(x: 560, y: 409)) == nil)
+        world.hover(CGPoint(x: 500, y: 409), 1.0 / 60)
+        #expect(world.hoveredBall == first)
+    }
+}
+
+@Suite struct RemovingTests {
+    private func click(_ world: inout World, _ id: Int) {
+        guard let ball = world.ball(id) else { return }
+        _ = world.grab(id, at: world.feet(ball))
+        world.letGo()
+    }
+
+    @Test func twoClicksBurstIt() {
+        var world = winter()
+        let id = world.add(4, x: 500)
+        click(&world, id)
+        world.run(1)
+        click(&world, id)
+        #expect(world.balls.count == 1)
+        world.run(0.2)
+        let before = world.snow.height(5, at: 520)
+        click(&world, id)
+        #expect(world.balls.isEmpty)
+        #expect(world.snow.height(5, at: 520) > before)
+    }
+
+    @Test func twoQuickClicksOnSnowMakeABall() {
+        var world = winter()
+        for _ in 0..<2 {
+            let place = CGPoint(x: 500, y: 406)
+            let isHeld = world.grab(world.ball(at: place), at: place)
+            #expect(isHeld)
+            world.letGo()
+            world.run(0.15)
+        }
+        world.run(2)
+        #expect(world.balls.count == 1)
+    }
+
+    @Test func onlyOneOfASnowmanBursts() {
+        var world = winter()
+        let ids = world.stack()
+        world.run(2)
+        click(&world, ids[1])
+        world.run(0.2)
+        click(&world, ids[1])
+        #expect(world.ball(ids[1]) == nil)
+        world.run(4)
+        #expect(world.ball(ids[0])?.body.feet.y == 400)
+        #expect(world.ball(ids[2])?.body.feet.y == 400)
+        #expect(world.ball(ids[2])?.below == nil)
+        #expect(world.ballsAreCalm)
+    }
+
+    @Test func tidiesUp() {
+        var world = winter()
+        let ids = world.stack()
+        world.run(2)
+        let loose = world.add(3, x: 900)
+        world.tidy(ids[2])
+        #expect(world.balls.map(\.id) == [loose])
+        world.tidy(loose)
+        #expect(world.balls.isEmpty)
     }
 }
 
 @Suite struct ThrowingTests {
     @Test func smallOnesBurstAndGiveSnowBack() {
         var world = winter()
-        world.sweep(from: CGPoint(x: 560, y: 404), to: CGPoint(x: 640, y: 404), in: 0.05)
+        world.fillSnow(0)
         let ball = world.add(2, x: 600)
         _ = world.grab(ball, at: CGPoint(x: 600, y: 400))
         world.pull(from: CGPoint(x: 600, y: 400), to: CGPoint(x: 600, y: 560), 0.5)
@@ -346,7 +459,7 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         #expect(world.ballsAreCalm)
     }
 
-    @Test func clickMakesSomebodyThrow() {
+    @Test func clickMakesItWobble() {
         var world = winter(chicks: 2)
         let ids = world.stack()
         world.run(6)
@@ -354,7 +467,9 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         _ = world.grab(ids[1], at: feet)
         world.run(0.1)
         world.letGo()
-        #expect(world.snowballs.count == 1)
+        #expect(world.ball(ids[0])!.leanSpeed > 0)
+        world.run(3)
+        #expect(world.snowballs.isEmpty)
         #expect(world.ball(ids[1])?.below == ids[0])
     }
 
@@ -408,6 +523,7 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         for i in 0..<20 {
             world.run(1)
             world.add(3, x: 330 + CGFloat(i) * 12)
+            world.fillSnow(0.6)
             let place = CGPoint(x: 1000, y: 404)
             if world.grab(nil, at: place) { world.letGo() }
             world.run(20)
@@ -491,27 +607,17 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         return world.run(0.9)
     }
 
-    @Test func shakesAndThrowsBackOnce() {
+    @Test func onlyShakesItOff() {
         var world = winter(chicks: 2, x: 400)
         let events = hit(&world)
         #expect(events.contains(.quack(.mama, pitch: 1.3)))
-        #expect(world.ducks[0].snowOnHead == 3)
-        var most = 0
+        #expect(world.ducks.map(\.snowOnHead) == [3, 0, 0])
         for _ in 0..<(20 * 60) {
             world.run(1.0 / 60)
-            most = max(most, world.snowballs.count)
+            #expect(world.snowballs.isEmpty && world.ducks[1].snowOnHead == 0 && world.ducks[2].snowOnHead == 0)
         }
-        #expect(most == 1)
-        #expect(world.ducks.allSatisfy { $0.snowOnHead == 0 && $0.throwsAt == nil })
+        #expect(world.ducks[0].snowOnHead == 0)
         #expect(world.isCalm)
-    }
-
-    @Test func aloneNobodyThrowsBack() {
-        var world = winter(x: 400)
-        _ = hit(&world)
-        var thrown = false
-        for _ in 0..<300 { world.run(1.0 / 60); thrown = thrown || !world.snowballs.isEmpty }
-        #expect(!thrown)
     }
 
     @Test func wakes() {

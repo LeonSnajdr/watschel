@@ -197,64 +197,119 @@ extension World {
     }
 }
 
+extension World {
+    fileprivate mutating func letItSnow(_ platforms: [Platform] = floor, share: CGFloat = 1) {
+        hasSnow = true
+        grounds = Dictionary(grouping: platforms, by: \.id).map { id, edges in
+            let left = edges.map(\.minX).min()! - 24
+            return WindowInfo(
+                id: id, frame: CGRect(x: left, y: 0, width: edges.map(\.maxX).max()! + 24 - left, height: edges[0].y))
+        }
+        fillSnow(share)
+    }
+}
+
 @Suite struct SnowTests {
     private let window = WindowInfo(id: 5, frame: CGRect(x: 100, y: 100, width: 600, height: 300))
 
-    private func snowy() -> Snow {
+    private func snowy(_ share: CGFloat = 1) -> Snow {
         var snow = Snow()
-        for _ in 0..<1200 { _ = snow.fall(1, on: [window], rate: 1) }
+        snow.fill(share, on: [window])
         return snow
     }
 
-    @Test func growsAndStops() {
-        let snow = snowy()
-        #expect(snow.height(5, at: 400) > 5)
-        #expect(snow.height(5, at: 400) < 14)
+    private func depth(_ snow: Snow) -> CGFloat { snow.depth(5, from: 130, to: 670) }
+
+    @Test func buildsUpSlowly() {
+        var snow = Snow()
+        var random = SeededRandom(state: 1)
+        var flakes = 0
+        func fall(_ seconds: Int) {
+            for _ in 0..<(seconds * 10) {
+                flakes += snow.fall(0.1, on: [window], rate: 1, using: &random).flakes.count
+            }
+        }
+        fall(1)
+        #expect(depth(snow) == 0)
+        fall(90)
+        #expect(flakes > 10)
+        #expect((0.5...2.5).contains(depth(snow)))
+        fall(6 * 60)
+        #expect((5...11).contains(depth(snow)))
+        fall(14 * 60)
+        #expect((13...17).contains(depth(snow)))
         #expect(snow.profile(5, from: 100, to: 700).steps.count == 200)
         #expect(snow.profile(5, from: 400, to: 500).steps.count == 33)
+        // Without peaks.
+        let steps = snow.profile(5, from: 150, to: 650).steps
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { abs($0 - $1) <= 2 })
     }
 
-    @Test func slidesOffWhenTheWindowMoves() {
+    @Test func ridesAlong() {
         var snow = snowy()
-        var slides = 0
-        for i in 1...20 {
-            let moved = WindowInfo(id: 5, frame: window.frame.offsetBy(dx: CGFloat(i) * 5, dy: 0))
-            slides += snow.fall(1.0 / 30, on: [moved], rate: 1).count
+        var random = SeededRandom(state: 1)
+        let before = depth(snow)
+        for i in 1...60 {
+            let moved = WindowInfo(id: 5, frame: window.frame.offsetBy(dx: CGFloat(i) * 10, dy: 0))
+            let slides = snow.fall(1.0 / 60, on: [moved], rate: 0, using: &random).slides
+            #expect(slides.isEmpty)
         }
-        #expect(slides > 3)
-        #expect(snow.profile(5, from: 200, to: 800).steps.allSatisfy { $0 == 0 })
+        #expect(snow.depth(5, from: 730, to: 1270) == before)
     }
 
-    @Test func mouseWipesOnlyWhatIsVisible() {
+    /// Shaken as wildly as possible.
+    @Test func losesALittleWhenJerked() {
         var snow = snowy()
-        let edge = [Platform(id: 5, minX: 424, maxX: 676, y: 400, originX: 100)]
-        let puffs = snow.sweep(from: CGPoint(x: 100, y: 404), to: CGPoint(x: 600, y: 404), platforms: edge)
-        #expect(!puffs.isEmpty)
-        #expect(snow.height(5, at: 500) == 0)
-        #expect(snow.height(5, at: 300) > 5)
-        #expect(snow.sweep(from: CGPoint(x: 100, y: 300), to: CGPoint(x: 600, y: 300), platforms: edge).isEmpty)
+        var random = SeededRandom(state: 1)
+        let before = depth(snow)
+        func jerk(_ seconds: Int) {
+            for i in 0..<(seconds * 60) {
+                let moved = WindowInfo(id: 5, frame: window.frame.offsetBy(dx: CGFloat(abs(i % 12 - 6)) * 40, dy: 0))
+                _ = snow.fall(1.0 / 60, on: [moved], rate: 0, using: &random)
+            }
+            _ = snow.fall(1, on: [window], rate: 0, using: &random)
+        }
+        jerk(1)
+        #expect((before * 0.6...before * 0.95).contains(depth(snow)))
+        jerk(120)
+        #expect(depth(snow) > 2.5)
     }
 
     @Test func resizingAndClosing() {
         var snow = snowy()
-        _ = snow.fall(0, on: [WindowInfo(id: 5, frame: CGRect(x: 100, y: 100, width: 90, height: 300))], rate: 1)
-        #expect(snow.profile(5, from: 0, to: 900).steps.count == 30)
-        _ = snow.fall(0, on: [], rate: 1)
+        var random = SeededRandom(state: 1)
+        func resize(_ x: CGFloat, _ width: CGFloat) {
+            _ = snow.fall(
+                0.1, on: [WindowInfo(id: 5, frame: CGRect(x: x, y: 100, width: width, height: 300))], rate: 0,
+                using: &random)
+        }
+        let old = snow.height(5, at: 400)
+        resize(100, 900)
+        #expect(snow.height(5, at: 400) == old)
+        #expect(snow.height(5, at: 850) == 0)
+        // Now at the left side.
+        resize(40, 960)
+        #expect(snow.height(5, at: 400) == old)
+        #expect(snow.height(5, at: 70) == 0)
+        // Away for a moment, then forgotten.
+        for _ in 0..<60 { _ = snow.fall(1, on: [], rate: 1, using: &random) }
+        #expect(snow.height(5, at: 400) == old)
+        for _ in 0..<600 { _ = snow.fall(1, on: [], rate: 1, using: &random) }
         #expect(snow.profile(5, from: 0, to: 900).steps.isEmpty)
     }
 
     @Test func ducksLeaveTracks() {
         var world = family(0)
-        world.hasSnow = true
-        world.grounds = [WindowInfo(id: -1, frame: CGRect(x: 0, y: 0, width: 1440, height: 70))]
+        world.letItSnow()
         world.setStays(world.ducks[0].id, true)
         for _ in 0..<400 { _ = world.tick(1, platforms: floor) }
+        #expect(world.snow.height(-1, at: 30) > 5)
         #expect(world.snow.height(-1, at: world.ducks[0].body.x) <= 3)
     }
 
     @Test(arguments: 0...5) func buildsASnowman(chicks: Int) {
         var world = family(chicks)
-        world.hasSnow = true
+        world.letItSnow()
         #expect(world.canBuildSnowman)
         world.buildSnowman()
         var seconds = 0
@@ -274,7 +329,7 @@ extension World {
     @Test func snowmanNeedsRoomAndPeace() {
         let short = [Platform(id: 5, minX: 600, maxX: 750, y: 400, originX: 580)]
         var world = family(on: floor + short)
-        world.hasSnow = true
+        world.letItSnow(floor + short)
         world.hold(world.ducks[0].id, x: 700, y: 410)
         world.drop(world.ducks[0].id)
         world.run(4, floor + short)
@@ -294,7 +349,7 @@ extension World {
         let edges = fromSameWindow ? [left, right] + floor : floor + [right]
         var world = family(1, on: edges)
         world.scale = 0.5
-        world.hasSnow = true
+        world.letItSnow(edges)
         func put(_ i: Int, _ x: CGFloat, _ y: CGFloat) {
             world.hold(world.ducks[i].id, x: x, y: y)
             world.drop(world.ducks[i].id)
@@ -311,7 +366,7 @@ extension World {
 
     @Test func carriedBuilderDoesNotLeaveABall() {
         var world = family()
-        world.hasSnow = true
+        world.letItSnow()
         world.buildSnowman()
         world.run(6)
         world.hold(world.ducks[0].id, x: 100, y: 500)
@@ -321,9 +376,22 @@ extension World {
         #expect(!world.canBuildSnowman)
     }
 
+    @Test func snowmanNeedsSnow() {
+        var world = family()
+        world.letItSnow(share: 0)
+        #expect(!world.canBuildSnowman)
+        world.buildSnowman()
+        world.run(2)
+        #expect(world.snowman == nil)
+        world.fillSnow(0.25)
+        #expect(!world.canBuildSnowman)
+        world.fillSnow(0.6)
+        #expect(world.canBuildSnowman)
+    }
+
     @Test func nobodyThrowsAtItself() {
         var world = family(0)
-        world.hasSnow = true
+        world.letItSnow()
         world.throwSnowball()
         #expect(world.snowballs.isEmpty)
         #expect(!world.canThrow(world.ducks[0].id))
@@ -331,7 +399,7 @@ extension World {
 
     @Test func snowballHits() {
         var world = family(3)
-        world.hasSnow = true
+        world.letItSnow()
         world.throwSnowball()
         #expect(world.snowballs.count == 1)
         let events = world.run(1.5)
@@ -341,7 +409,7 @@ extension World {
 
     @Test func coveredEdgeStopsBuilding() {
         var world = family()
-        world.hasSnow = true
+        world.letItSnow()
         world.buildSnowman()
         while world.snowman?.balls.first?.isPlaced != true { world.run(0.1) }
         let middle = world.snowman!.body.x
@@ -354,7 +422,7 @@ extension World {
 
     @Test func snowEndsWhileBuilding() {
         var world = family(0)
-        world.hasSnow = true
+        world.letItSnow()
         world.buildSnowman()
         while world.ducks[0].state.isPush == false { world.run(0.1) }
         world.hasSnow = false
@@ -365,7 +433,7 @@ extension World {
 
     @Test func noSnowmanAtBedtime() {
         var world = family()
-        world.hasSnow = true
+        world.letItSnow()
         world.mood = .cuddly
         #expect(!world.canBuildSnowman)
         world.buildSnowman()
@@ -376,7 +444,7 @@ extension World {
 
     @Test func nobodyHasToBuild() {
         var world = family()
-        world.hasSnow = true
+        world.letItSnow()
         world.buildSnowman()
         while !world.ducks.contains(where: \.state.isPush) { world.run(0.1) }
         for duck in world.ducks { world.setStays(duck.id, true) }
@@ -387,7 +455,7 @@ extension World {
 
     @Test func growsWithTheDucks() {
         var world = family()
-        world.hasSnow = true
+        world.letItSnow()
         world.buildSnowman()
         while (world.snowman?.balls.count { $0.isPlaced } ?? 0) < 2 { world.run(0.1) }
         #expect(world.snowman!.balls[1].lift == 30)
@@ -397,8 +465,9 @@ extension World {
 
     @Test func fullSnowNeedsNoDrawing() {
         var snow = snowy()
+        var random = SeededRandom(state: 1)
         let version = snow.version
-        for _ in 0..<100 { _ = snow.fall(1, on: [window], rate: 1) }
+        for _ in 0..<100 { _ = snow.fall(1, on: [window], rate: 1, using: &random) }
         #expect(snow.version == version)
     }
 }
@@ -410,6 +479,7 @@ extension World {
         var world = family(Int(seed) % 6, seed: seed)
         var window = CGRect(x: 300, y: 200, width: 500, height: 300)
         var hasWindow = true
+        var mouse = CGPoint.zero
         for _ in 0..<(20 * 60 * 30) {
             let duck = world.ducks.randomElement(using: &random)!.id
             switch Int.random(in: 0..<3000, using: &random) {
@@ -451,11 +521,19 @@ extension World {
             case 401...440:
                 world.letGo(speed: CGPoint(x: .random(in: -3000...3000, using: &random), y: .random(in: -2000...2000, using: &random)))
             case 441...460: world.letGo()
+            case 461: world.fillSnow(.random(in: 0...1, using: &random))
+            case 462...480: if let ball = world.balls.randomElement(using: &random) { world.clickBall(ball.id) }
+            case 481: if let ball = world.balls.randomElement(using: &random) { world.tidy(ball.id) }
+            case 482: world.addBall()
+            case 483: world.addSnowman()
+            case 484: world.perform(Act.allCases.randomElement(using: &random)!, chicks: [nil, true, false].randomElement(using: &random)!)
+            case 485...600: mouse = CGPoint(x: .random(in: window.minX...window.maxX, using: &random), y: window.maxY + 6)
             default: break
             }
             let windows = hasWindow ? [WindowInfo(id: 1, frame: window)] : []
             let screen = CGRect(x: 0, y: 70, width: 1440, height: 800)
             let edges = platforms(windows: windows, screens: [screen], headroom: 66, minWidth: 90, inset: 24)
+            world.hover(mouse, 1.0 / 30)
             world.grounds = windows + [WindowInfo(id: -1, frame: CGRect(x: 0, y: 69, width: 1440, height: 1))]
             _ = world.tick(1.0 / 30, platforms: edges)
             #expect(world.balls.count <= 12)

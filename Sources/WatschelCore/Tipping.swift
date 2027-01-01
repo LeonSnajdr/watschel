@@ -234,6 +234,8 @@ public struct Tipping: Equatable, Sendable {
     var phase: CGFloat = 0
     var tuck: CGFloat = 0
 
+    public static let lies = Tipping(tilt: 1, headTilt: 1, kick: 1, phase: 1)
+
     private static let keys: [(time: CGFloat, tilt: CGFloat)] = [
         (0, 0), (0.16, -0.07), (0.66, 1.06), (0.84, 0.95), (1, 1.02), (1.15, 1), (2.3, 1), (2.5, 1.07), (3, -0.06), (3.2, 0),
     ]

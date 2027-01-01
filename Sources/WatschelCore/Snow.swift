@@ -3,20 +3,39 @@
 #endif
 import Foundation
 
-/// Snow that stays on top of windows, in columns. Ducks leave tracks, the mouse wipes it away or rolls it up, and it
-/// slides off when the window moves.
+/// Snow that stays on top of windows, in columns. It builds up flake by flake and rides along when a window moves.
+/// Ducks leave tracks, and the mouse makes balls out of it.
 public struct Snow: Sendable {
     /// Width of a column and height of a step, in points.
     public static let column: CGFloat = 3
     public static let step: CGFloat = 1.5
+    /// Seconds until nothing more fits.
+    private static let duration: CGFloat = 15 * 60
+    /// Height of the small heap below a flake, and how much snow that is.
+    private static let heap: CGFloat = 2
+    private static let heapArea: CGFloat = 10
+    /// Snow of windows that are gone comes back with them, for example from another space.
+    private static let memory: TimeInterval = 10 * 60
+    /// Seconds from when a flake can be seen until it lies there.
+    public static let flight: TimeInterval = 1.6
 
     private struct Cover {
         var frame: CGRect
         var heights: [CGFloat]
+        /// Flakes on their way down.
+        var flakes: [(column: Int, size: CGFloat, wait: TimeInterval)] = []
+        /// Share of the next flake.
+        var pending: CGFloat = 0
+        /// Seconds since the window was there, moved and lost snow.
+        var gone: TimeInterval = 0
+        var rested: TimeInterval = 0
+        var calm: TimeInterval = 10
+        var speed = CGPoint.zero
+        /// When it was last looked at.
+        var version = -1
     }
 
     private var covers: [Int: Cover] = [:]
-    private var pending: CGFloat = 0
     /// Counts up whenever any snow changes.
     public private(set) var version = 0
 
@@ -25,60 +44,132 @@ public struct Snow: Sendable {
     /// Lets it snow.
     /// - Parameters:
     ///   - grounds: everything snow can lie on, at the top edge of its frame.
-    ///   - rate: 1 needs about three minutes until nothing more fits.
-    /// - Returns: where snow slides off.
-    public mutating func fall(_ elapsed: TimeInterval, on grounds: [WindowInfo], rate: CGFloat) -> [CGPoint] {
+    ///   - rate: 1 needs about a quarter of an hour until nothing more fits.
+    /// - Returns: where flakes will land, and where snow trickles down from a window that was jerked.
+    mutating func fall(
+        _ elapsed: TimeInterval, on grounds: [WindowInfo], rate: CGFloat, using random: inout SeededRandom
+    ) -> (flakes: [CGPoint], slides: [CGPoint]) {
+        var flakes: [CGPoint] = []
         var slides: [CGPoint] = []
-        let isFirst = covers.isEmpty
+        let elapsed = min(max(elapsed, 0), 1)
         let known = Set(grounds.map(\.id))
-        if covers.keys.contains(where: { !known.contains($0) }) {
-            covers = covers.filter { known.contains($0.key) }
-            version += 1
+        for id in covers.keys where !known.contains(id) {
+            covers[id]!.gone += elapsed
+            if covers[id]!.gone > Self.memory { covers[id] = nil }
         }
-
-        pending += CGFloat(min(max(elapsed, 0), 1))
-        let growth = pending >= 1 ? pending * rate / 18 : 0
-        if pending >= 1 { pending = 0 }
-
         for ground in grounds {
             let count = max(Int(ground.frame.width / Self.column), 1)
-            guard var cover = covers[ground.id] else {
-                // Some already lies there when the ducks arrive.
-                let heights = (0..<count).map { isFirst ? Self.limit($0, of: count) / 2 : 0 }
-                covers[ground.id] = Cover(frame: ground.frame, heights: heights)
-                version += 1
-                continue
-            }
-            if cover.frame.minX != ground.frame.minX || cover.frame.maxY != ground.frame.maxY {
-                if let highest = cover.heights.indices.max(by: { cover.heights[$0] < cover.heights[$1] }),
-                    cover.heights[highest] >= Self.step
-                {
-                    slides.append(
-                        CGPoint(x: ground.frame.minX + CGFloat(highest) * Self.column, y: ground.frame.maxY))
-                }
-                if cover.heights.contains(where: { $0 > 0 }) {
-                    cover.heights = cover.heights.map { $0 < Self.step ? 0 : $0 * 0.75 }
-                    version += 1
-                }
-            }
-            if cover.heights.count != count {
-                cover.heights = (0..<count).map { $0 < cover.heights.count ? cover.heights[$0] : 0 }
+            var cover = covers[ground.id] ?? Cover(frame: ground.frame, heights: Array(repeating: 0, count: count))
+            // Whoever comes back somewhere else was not jerked.
+            if cover.gone > 0 { cover.frame.origin = ground.frame.origin }
+            cover.gone = 0
+            slides += Self.move(&cover, to: ground.frame, elapsed, using: &random)
+            if cover.frame != ground.frame {
+                Self.resize(&cover, to: ground.frame, count)
                 version += 1
             }
-            cover.frame = ground.frame
-            if growth > 0 {
-                let heights = cover.heights.enumerated().map { i, height in
-                    // Never lower than now, for example at a new end of a narrower window.
-                    max(height, min(height + growth, Self.limit(i, of: count)))
-                }
-                if heights != cover.heights {
-                    cover.heights = heights
-                    version += 1
-                }
+
+            cover.pending += elapsed * rate * CGFloat(count) * 15 * 1.25 / Self.heapArea / Self.duration
+            for _ in 0..<min(Int(cover.pending), 12) {
+                // Of two places it prefers the lower one, so nothing grows into a peak.
+                let places = (0..<2).map { _ in Int.random(in: 0..<count, using: &random) }
+                let column = cover.heights[places[0]] < cover.heights[places[1]] ? places[0] : places[1]
+                guard cover.heights[column] < Self.limit(column, of: count) else { continue }
+                cover.flakes.append((column, Self.heap, Self.flight))
+                flakes.append(
+                    CGPoint(
+                        x: ground.frame.minX + (CGFloat(column) + 0.5) * Self.column,
+                        y: ground.frame.maxY + cover.heights[column]))
             }
+            cover.pending = cover.pending.truncatingRemainder(dividingBy: 1)
+
+            for i in cover.flakes.indices {
+                cover.flakes[i].wait -= elapsed
+                guard cover.flakes[i].wait <= 0 else { continue }
+                let (middle, size, _) = cover.flakes[i]
+                for column in max(middle - 5, 0)..<max(min(middle + 6, count), 0) {
+                    let distance = CGFloat(column - middle)
+                    let height = cover.heights[column] + size * exp(-distance * distance / 8)
+                    cover.heights[column] = max(cover.heights[column], min(height, Self.limit(column, of: count)))
+                }
+                version += 1
+            }
+            cover.flakes.removeAll { $0.wait <= 0 }
+            if cover.version != version { Self.slump(&cover.heights) }
+            cover.version = version
+            if covers[ground.id] == nil { version += 1 }
             covers[ground.id] = cover
         }
+        return (flakes, slides)
+    }
+
+    /// No walls and no needles beside tracks.
+    private static func slump(_ heights: inout [CGFloat]) {
+        for i in heights.indices.dropFirst() { heights[i] = min(heights[i], heights[i - 1] + 3 * step) }
+        for i in heights.indices.dropLast().reversed() { heights[i] = min(heights[i], heights[i + 1] + 3 * step) }
+    }
+
+    /// Snow rides along. Only a jerk shakes off a bit, never more than a third and never the lowest layer.
+    private static func move(
+        _ cover: inout Cover, to frame: CGRect, _ elapsed: TimeInterval, using random: inout SeededRandom
+    ) -> [CGPoint] {
+        cover.rested += elapsed
+        cover.calm += elapsed
+        let way = CGPoint(x: frame.minX - cover.frame.minX, y: frame.maxY - cover.frame.maxY)
+        // Resizing is not moving.
+        guard way != .zero, frame.size == cover.frame.size else {
+            if cover.rested > 0.15 { cover.speed = .zero }
+            return []
+        }
+        let seconds = min(max(cover.rested, 1.0 / 60), 0.1)
+        cover.rested = 0
+        let speed = CGPoint(x: way.x / seconds, y: way.y / seconds)
+        let jerk = hypot(speed.x - cover.speed.x, speed.y - cover.speed.y)
+        let share = min(1, seconds * 9)
+        cover.speed.x += (speed.x - cover.speed.x) * share
+        cover.speed.y += (speed.y - cover.speed.y) * share
+        guard jerk > 1800, cover.calm > 2.5 else { return [] }
+        cover.calm = 0
+        var slides: [CGPoint] = []
+        for i in cover.heights.indices {
+            let height = cover.heights[i]
+            let loss = min(height * .random(in: 0.12...0.32, using: &random), max(0, height - 2 * step))
+            guard loss > 0 else { continue }
+            cover.heights[i] -= loss
+            if loss > step, slides.count < 4, .random(in: 0..<1, using: &random) < 0.05 {
+                slides.append(CGPoint(x: frame.minX + CGFloat(i) * column, y: frame.maxY + height))
+            }
+        }
         return slides
+    }
+
+    private static func resize(_ cover: inout Cover, to frame: CGRect, _ count: Int) {
+        defer { cover.frame = frame }
+        guard count != cover.heights.count else { return }
+        // Snow stays where it is on the screen, whichever side was pulled.
+        let isLeft = frame.minX != cover.frame.minX && abs(frame.maxX - cover.frame.maxX) < 1
+        let shift = isLeft ? count - cover.heights.count : 0
+        cover.heights = (0..<count).map { i in
+            cover.heights.indices.contains(i - shift) ? cover.heights[i - shift] : 0
+        }
+        cover.flakes = []
+    }
+
+    /// - Parameter share: 0 is nothing, 1 is as much as fits.
+    mutating func fill(_ share: CGFloat, on grounds: [WindowInfo]) {
+        for ground in grounds {
+            let count = max(Int(ground.frame.width / Self.column), 1)
+            covers[ground.id] = Cover(
+                frame: ground.frame, heights: (0..<count).map { Self.limit($0, of: count) * share })
+        }
+        version += 1
+    }
+
+    /// Average height between two places.
+    func depth(_ id: Int, from minX: CGFloat, to maxX: CGFloat) -> CGFloat {
+        let range = columns(id, (minX + maxX) / 2, (maxX - minX) / 2)
+        guard let cover = covers[id], !range.isEmpty else { return 0 }
+        return cover.heights[range].reduce(0, +) / CGFloat(range.count)
     }
 
     /// Nothing higher than `height` is left around a place.
@@ -98,9 +189,11 @@ public struct Snow: Sendable {
     mutating func take(_ id: Int, _ x: CGFloat, _ reach: CGFloat) -> CGFloat { press(id, x, reach, to: 0) }
 
     /// Comes back where snow can lie, in a small heap.
-    /// - Parameter area: in square points.
-    mutating func give(_ id: Int, _ x: CGFloat, _ area: CGFloat) {
-        let range = columns(id, x, 5 * Self.column)
+    /// - Parameters:
+    ///   - area: in square points.
+    ///   - reach: half the width of the heap.
+    mutating func give(_ id: Int, _ x: CGFloat, _ area: CGFloat, reach: CGFloat = 5 * Self.column) {
+        let range = columns(id, x, reach)
         guard let count = covers[id]?.heights.count else { return }
         for i in range {
             let limit = Self.limit(i, of: count)
@@ -115,28 +208,6 @@ public struct Snow: Sendable {
         let first = max(Int(((x - reach - cover.frame.minX) / Self.column).rounded()), 0)
         let last = min(Int(((x + reach - cover.frame.minX) / Self.column).rounded()), cover.heights.count)
         return first..<max(last, first)
-    }
-
-    /// The mouse wipes along a line. Only reaches what can be seen, so only the given platforms, which are `inset`
-    /// shorter at both ends.
-    /// - Returns: where snow flies up.
-    public mutating func sweep(from start: CGPoint, to end: CGPoint, platforms: [Platform], inset: CGFloat = 0)
-        -> [CGPoint]
-    {
-        guard !covers.isEmpty, start != end else { return [] }
-        var puffs: [CGPoint] = []
-        let steps = min(Int(hypot(end.x - start.x, end.y - start.y) / 6) + 1, 400)
-        for step in 1...steps {
-            let t = CGFloat(step) / CGFloat(steps)
-            let point = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
-            for platform in platforms
-            where platform.distance(to: point.x) <= inset && abs(point.y - platform.y - 4) < 8 {
-                let height = height(platform.id, at: point.x)
-                press(platform.id, point.x, 9, to: 0)
-                if height >= 2 * Self.step { puffs.append(CGPoint(x: point.x, y: platform.y)) }
-            }
-        }
-        return puffs
     }
 
     func height(_ id: Int, at x: CGFloat) -> CGFloat {
@@ -159,7 +230,7 @@ public struct Snow: Sendable {
 
     /// Gentle waves, flat towards both ends and nothing on the round corners of a window.
     private static func limit(_ i: Int, of count: Int) -> CGFloat {
-        let waves = 9 + 2 * sin(Double(i) * 0.13) + 1.5 * sin(Double(i) * 0.31 + 1)
+        let waves = 15 + 2.7 * sin(Double(i) * 0.13) + 1.8 * sin(Double(i) * 0.31 + 1)
         return CGFloat(waves) * min(1, max(CGFloat(i - 3) / 5, 0), max(CGFloat(count - 4 - i) / 5, 0))
     }
 }
@@ -168,10 +239,13 @@ extension World {
     mutating func snowFalls(_ elapsed: TimeInterval) {
         guard hasSnow else { return }
         let edges = wholeEdges
-        // Snow that slides off behind another window is not seen.
-        let slides = snow.fall(elapsed, on: grounds, rate: snowRate)
-            .filter { place in edges.contains { $0.y == place.y && $0.contains(place.x) } }
-        events += slides.map { .puff($0, amount: 5) }
+        let (flakes, slides) = snow.fall(elapsed, on: grounds, rate: snowRate, using: &random)
+        // What happens behind another window is not seen.
+        func isVisible(_ place: CGPoint) -> Bool {
+            edges.contains { $0.contains(place.x) && (0...20).contains(place.y - $0.y) }
+        }
+        events += flakes.filter(isVisible).map { .flake($0) }
+        events += slides.filter(isVisible).map { .puff($0, amount: 6) }
         tread()
     }
 

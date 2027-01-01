@@ -11,6 +11,9 @@ final class SpritePanel: NSPanel {
         var stars: CGFloat?
         /// Where the head is, seen from the middle.
         var head: CGFloat = 0
+        /// How far around the picture the mouse still gets it. Nothing below, where the window is.
+        var reach: CGFloat = 0
+        var showsReach = false
     }
 
     private struct Look: Equatable {
@@ -23,6 +26,7 @@ final class SpritePanel: NSPanel {
 
     private let sprite = CALayer()
     private var stars: [CALayer] = []
+    private var grip: CALayer?
     private var shown: Look?
 
     /// - Parameter view: what reacts to the mouse. Without it the mouse goes straight through.
@@ -85,7 +89,20 @@ final class SpritePanel: NSPanel {
                 c: (shape.lean - shape.swing) * look.pixel / size.height, d: shape.squash,
                 tx: shape.swing * look.pixel, ty: 0))
         drawStars(look, size: size, feet: feet, wide: wide)
+        if shape.reach > 0 { drawGrip(look, size: size, feet: feet) }
         CATransaction.commit()
+    }
+
+    private func drawGrip(_ look: Look, size: CGSize, feet: CGPoint) {
+        let layer = grip ?? CALayer()
+        if grip == nil {
+            grip = layer
+            contentView?.layer?.insertSublayer(layer, below: sprite)
+        }
+        let reach = look.shape.reach * look.pixel
+        layer.backgroundColor = .grip(isVisible: look.shape.showsReach)
+        layer.frame = CGRect(
+            x: feet.x - size.width / 2 - reach, y: 3, width: size.width + 2 * reach, height: max(size.height + reach - 3, 0))
     }
 
     private func drawStars(_ look: Look, size: CGSize, feet: CGPoint, wide: CGFloat) {

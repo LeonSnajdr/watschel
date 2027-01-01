@@ -36,6 +36,7 @@ public struct Pose: Hashable, Sendable {
     public static let sleep = Pose(legs: .tucked(2), eyes: .closed)
     public static let happy = Pose(legs: .tucked(2), eyes: .happy)
     public static let flap = Pose(flaps: true)
+    public static let dizzy = Pose(eyes: .dizzy(0))
     public static let yawn = Pose(legs: .tucked(2), eyes: .closed, yawns: true)
 }
 

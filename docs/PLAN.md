@@ -23,7 +23,8 @@ Sources/WatschelCore/    pure Swift, no AppKit, unit tested
   HSV.swift              colour mixing
   DayPhase.swift         which day or night it is, how sleepy the ducks are
   Occasion.swift         special days of the user, New Year's Eve
-  Snow.swift             snow on windows, in columns
+  Snow.swift             snow on windows, in columns, flake by flake
+  SnowHeap.swift         rises below a slow mouse, what can be grabbed
   Platforms.swift        visible top edges from the window list
   Body.swift             position on a platform, falling, riding along
   World.swift            ducks, bread, tick(dt)
@@ -34,7 +35,8 @@ Sources/WatschelCore/    pure Swift, no AppKit, unit tested
   Sleeping.swift         who wants to sleep, falling asleep, waking up
   Cuddling.swift         chicks close to mama in the evening
   Playing.swift          cake, ducks that build a snowman and throw snowballs
-  Snowballs.swift        balls of snow for the mouse: rolling, throwing, stacking, hitting ducks
+  Snowballs.swift        balls of snow for the mouse: rolling, throwing, stacking, bursting, hitting ducks
+  Acting.swift           things to try out in the developer window
 Sources/Watschel/
   WatschelApp.swift      @main, windows, opening shared clothes
   Menus.swift            status and context menu with round buttons
@@ -50,7 +52,7 @@ Sources/Watschel/
   SpriteImages.swift     pixel grids -> CGImage
   Sounds.swift
   Updater.swift          Sparkle with our own window
-  Views/                 Wardrobe with paint mode, colour field, Settings, Welcome, Update, glass controls
+  Views/                 Wardrobe with paint mode, colour field, Settings, Welcome, Update, Developer, glass controls
 Tests/WatschelCoreTests/
 ```
 
@@ -70,8 +72,9 @@ Tests/WatschelCoreTests/
 12. **Seasons** follow the calendar month. Weather is one click-through panel per screen moved by Core Animation, off with Reduce Motion. `-month 4` as launch argument shows another month.
 13. **Glass:** `glassEffect` on macOS 26 and newer, plain round shapes before. Controls keep their place, hovering and morphing only change the drawing.
 14. **Special days** live only in the settings of the Mac. They replace the hat and the weather, and mama gets a cake or flowers. On New Year's Eve the night begins at 1:00.
-15. **Snow on windows** needs no permission: the mouse position is read while the loop runs, windows can still be moved and resized because snow only takes clicks from 3 pt above the edge. A transparent panel only lets clicks through its gaps with one layer per piece. None beside the Dock, whose width is unknown. Ducks build a snowman every few hours or from the menu. A finished one becomes three ordinary balls. At most 12 balls, loose ones melt after 10 minutes, snowmen after 30.
+15. **Snow on windows** needs no permission: the mouse position is read while the loop runs, windows can still be moved and resized because snow only takes clicks from 3 pt above the edge. A transparent panel only lets clicks through its gaps with one layer per piece. None beside the Dock, whose width is unknown. It starts empty everywhere and is full after about 15 minutes. It rides along when a window moves, only a strong jerk shakes off up to a third, and the mouse never wipes it away. A slow mouse makes a heap rise, because the lowest points belong to the window. A double click is noticed by our own clock, so that a single one works at once. Ducks build a snowman every few hours or from the menu, if there is enough snow. A finished one becomes three ordinary balls. At most 12 balls, loose ones melt after 10 minutes, snowmen after 30.
 16. **Never set `ignoresMouseEvents` to false** on a transparent panel: macOS then keeps clicks on transparent pixels, too.
+17. **Developer window:** five clicks on the version in the settings. Overrides live in `Tryout` and `Clock`, never in the settings, and end with the app.
 
 ## Milestones
 

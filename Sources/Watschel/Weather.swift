@@ -101,8 +101,39 @@ final class WeatherView: NSView {
         }
     }
 
+    /// The last bit of the way of a flake that stays there.
+    func land(at place: CGPoint) {
+        let image = SpriteImages.flakes.randomElement()!
+        let flake = CALayer()
+        flake.contents = image
+        flake.magnificationFilter = .nearest
+        flake.bounds.size = CGSize(width: image.width * 3, height: image.height * 3)
+        flake.position = place
+        flake.opacity = 0
+        layer?.addSublayer(flake)
+
+        let way = CGFloat.random(in: 180...240)
+        let side = CGFloat.random(in: -22...22)
+        let fall = CAKeyframeAnimation(keyPath: "position")
+        fall.values = [(1, 1), (0.66, -0.4), (0.33, 0.5), (0, 0)].map { (height: CGFloat, swing: CGFloat) in
+            CGPoint(x: place.x + side * swing, y: place.y + way * height)
+        }
+        fall.calculationMode = .cubic
+        let appear = CAKeyframeAnimation(keyPath: "opacity")
+        appear.values = [0, 1, 1]
+        appear.keyTimes = [0, 0.25, 1]
+        let group = CAAnimationGroup()
+        group.animations = [fall, appear]
+        group.duration = Snow.flight
+        group.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 24)
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { flake.removeFromSuperlayer() } }
+        flake.add(group, forKey: nil)
+        CATransaction.commit()
+    }
+
     /// Rises from the ground and bursts into pixels.
-    private func launchRocket() {
+    func launchRocket() {
         guard bounds.width > 200, bounds.height > 300 else { return }
         let start = CGPoint(x: .random(in: 100...bounds.width - 100), y: 0)
         let top = CGPoint(x: start.x + .random(in: -40...40), y: bounds.height * .random(in: 0.6...0.88))
@@ -214,6 +245,16 @@ final class WeatherPanels {
             panel.orderFrontRegardless()
             return panel
         }
+    }
+
+    /// A flake that stays at a place on the screen.
+    func land(at place: CGPoint) {
+        guard let panel = panels.first(where: { $0.isVisible && $0.frame.contains(place) }) else { return }
+        (panel.contentView as? WeatherView)?.land(at: CGPoint(x: place.x - panel.frame.minX, y: place.y - panel.frame.minY))
+    }
+
+    func launchRockets() {
+        for panel in panels where panel.isVisible { (panel.contentView as? WeatherView)?.launchRocket() }
     }
 
     /// Shows it again on all other screens.

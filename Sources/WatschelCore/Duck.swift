@@ -44,8 +44,6 @@ public struct Duck: Identifiable, Sendable {
     /// On the head after a snowball, 0 to 1.
     var snow: CGFloat = 0
     var snowSince: TimeInterval = 0
-    /// When it throws one back.
-    var throwsAt: TimeInterval?
 
     /// Side of a sprite pixel for ducks of normal size.
     public var pixel: CGFloat { kind == .mama ? 3 : 2.5 }

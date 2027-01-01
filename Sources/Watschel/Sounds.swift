@@ -14,7 +14,7 @@ final class Sounds {
             pitch = wanted
         case .chatter(let kind): name = voice(kind)
         case .munch: name = "munch"
-        case .puff, .confetti, .heart, .bigHeart, .dust, .snore, .startled: return
+        case .puff, .flake, .confetti, .heart, .bigHeart, .dust, .snore, .startled: return
         }
         // Enough for a family, and nobody needs more at once.
         guard players.values.count(where: \.isPlaying) < 5, let player = player(name, pitch) else { return }

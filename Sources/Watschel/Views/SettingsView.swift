@@ -95,6 +95,12 @@ struct SettingsView: View {
                         Row(title: "Watschel \(updater.version)", detail: updater.status) {
                             Button("Jetzt suchen") { updater.check() }.buttonBorderShape(.capsule)
                         }
+                        .overlay(alignment: .leading) {
+                            // Nobody has to know.
+                            Color.clear.frame(width: 130).contentShape(.rect)
+                                .onTapGesture(count: 5) { model.openDeveloper() }
+                                .accessibilityHidden(true)
+                        }
                         ToggleRow(title: "Automatisch suchen", detail: "Einmal am Tag", isOn: $updater.checksAutomatically)
                         ToggleRow(title: "Automatisch installieren", isOn: $updater.installsAutomatically)
                             .disabled(!updater.checksAutomatically)

@@ -134,6 +134,7 @@ struct GlassPicker<Value: Hashable, Label: View>: View {
     @Binding var selection: Value
     let values: [Value]
     let width: CGFloat
+    var height = GlassSize.height
     var id: String?
     var namespace: Namespace.ID?
     let name: (Value) -> String
@@ -147,7 +148,7 @@ struct GlassPicker<Value: Hashable, Label: View>: View {
                     withAnimation(.bouncy(duration: 0.35)) { selection = value }
                 } label: {
                     label(value)
-                        .frame(width: width, height: GlassSize.inner)
+                        .frame(width: width, height: height - 2 * GlassSize.padding)
                         .background {
                             if value == selection {
                                 Capsule().fill(.primary.opacity(0.13))

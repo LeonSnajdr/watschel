@@ -86,8 +86,8 @@ enum SpriteImages {
     private static let cakeColors: [Character: Int] = [
         "k": 0xE8853A, "K": 0xF4CF58, "v": 0xFFF8EC, "p": 0xF48FB1, "n": 0x9A6234, "w": 0xD9DEE8,
     ]
-    private static let cakes = [false, true].map { image(Sprites.cake(isLit: $0), cakeColors) }
-    private static let bouquet = image(
+    static let cakes = [false, true].map { image(Sprites.cake(isLit: $0), cakeColors) }
+    static let bouquet = image(
         Sprites.bouquet, ["p": 0xF48FB1, "r": 0xD8434E, "y": 0xF4CF58, "g": 0x63A557, "v": 0xFFF8EC])
 
     static func treat(_ treat: Treat) -> CGImage {
@@ -106,6 +106,29 @@ enum SpriteImages {
         let ball = image(Sprites.ball(look), snowColors)
         balls[look] = ball
         return ball
+    }
+
+    private static var rings: [BallLook: CGImage] = [:]
+
+    /// With a line around it, for the one below the mouse. None at the bottom, so it does not move.
+    static func ringed(_ look: BallLook) -> CGImage {
+        if let known = rings[look] { return known }
+        if rings.count >= 100 { rings = [:] }
+        let ball = Sprites.ball(look)
+        let empty = [Character](repeating: ".", count: ball[0].count + 2)
+        let rows = [empty] + ball.map { ["."] + $0 + ["."] }
+        let ring = rows.indices.map { y in
+            rows[y].indices.map { x -> Character in
+                guard rows[y][x] == "." else { return rows[y][x] }
+                let isBeside = [(0, 1), (0, -1), (1, 0), (-1, 0)].contains { dx, dy in
+                    rows.indices.contains(y + dy) && rows[y].indices.contains(x + dx) && rows[y + dy][x + dx] != "."
+                }
+                return isBeside ? "h" : "."
+            }
+        }
+        let image = image(ring, snowColors.merging(["h": 0x3B82D8]) { first, _ in first })
+        rings[look] = image
+        return image
     }
 
     private static var outlines: [BallLook: CGImage] = [:]
@@ -139,6 +162,8 @@ enum SpriteImages {
             })
     }
 
+    static let flakes = [image(Sprites.flake, ["v": 0xFFFFFF]), image(Sprites.snow, ["v": 0xFFFFFF])]
+
     static func particles(_ sky: Sky.Fall) -> [CGImage] {
         switch sky {
         case .season(let season): particles(season)
@@ -149,7 +174,7 @@ enum SpriteImages {
 
     private static func particles(_ season: Season) -> [CGImage] {
         switch season {
-        case .winter: [image(Sprites.flake, ["v": 0xFFFFFF]), image(Sprites.snow, ["v": 0xFFFFFF])]
+        case .winter: flakes
         case .spring: [image(Sprites.petal, ["p": 0xF7B3C8, "d": 0xEC8FAC])]
         case .autumn:
             [image(Sprites.leaf, ["l": 0xD9692B, "d": 0x9C4518]), image(Sprites.leaf, ["l": 0xE0A62F, "d": 0xA87416])]
@@ -161,7 +186,7 @@ enum SpriteImages {
         Sprites.butterfly.map { image($0, ["b": color, "k": 0x2F2B33]) }
     }
 
-    private static func image(_ rows: [[Character]], _ colors: [Character: Int]) -> CGImage {
+    static func image(_ rows: [[Character]], _ colors: [Character: Int]) -> CGImage {
         image(rows.map { $0.map { colors[$0] ?? Piece.clear } })
     }
 

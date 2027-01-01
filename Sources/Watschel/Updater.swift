@@ -55,7 +55,18 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
         sparkle.checkForUpdates()
     }
 
+    /// Only to look at the window.
+    func preview() {
+        if window == nil {
+            newVersion = version
+            notes = "So sieht es aus, wenn es etwas Neues gibt."
+            phase = .offer
+        }
+        showWindow(activate: true)
+    }
+
     func install() {
+        guard answer != nil else { return closeWindow() }
         phase = .working("Wird geladen …", progress: nil)
         reply(.install)
     }

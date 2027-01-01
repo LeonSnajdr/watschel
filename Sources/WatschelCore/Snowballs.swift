@@ -11,6 +11,10 @@ public struct RolledBall: Identifiable, Sendable {
     static let stackable: CGFloat = 2.2
     /// Smaller ones burst when they hit something hard.
     static let sturdy: CGFloat = 2.7
+    /// A new one can be stacked at once.
+    static let newArea: CGFloat = 21
+    /// Around it the mouse still gets it.
+    public static let room: CGFloat = 3
 
     public let id: Int
     /// The lowest point.
@@ -24,6 +28,11 @@ public struct RolledBall: Identifiable, Sendable {
     var below: Int?
     /// From its place in the stack, fades away.
     var offset = CGPoint.zero
+
+    /// Came out of the snow with this click.
+    var isNew = false
+    /// Seconds in which it flies past everything, after the one below was taken away.
+    var tumbles: CGFloat = 0
 
     /// Only after the mouse moved a bit, until then it may become a click.
     var isPulled = false
@@ -146,16 +155,6 @@ extension World {
         return (place, BallLook(radius: balls[i].radius))
     }
 
-    /// Whether the mouse is on snow that is high enough to do something with it.
-    public func isOnSnow(_ place: CGPoint) -> Bool { edgeWithSnow(at: place) != nil }
-
-    private func edgeWithSnow(at place: CGPoint) -> Platform? {
-        guard hasSnow else { return nil }
-        return wholeEdges.first {
-            $0.contains(place.x) && abs(place.y - $0.y - 6) < 12 && snow.height($0.id, at: place.x) >= 2 * Snow.step
-        }
-    }
-
     // MARK: Stacks
 
     func ballIndex(_ id: Int) -> Int? { balls.firstIndex { $0.id == id } }
@@ -187,7 +186,7 @@ extension World {
     private func seat(for i: Int) -> Int? {
         let ball = balls[i]
         let own = chain(i)
-        guard ball.radius >= RolledBall.stackable else { return nil }
+        guard ball.radius >= RolledBall.stackable, ball.tumbles <= 0 else { return nil }
         return balls.indices
             .filter { other in
                 let target = balls[other]
@@ -212,20 +211,23 @@ extension World {
             // In the air it is caught at once.
             balls[i].isPulled = balls[i].below == nil && balls[i].body.platformID == nil
             balls[i].speed = .zero
+            balls[i].tumbles = 0
             heldBall = id
             grip = CGPoint(x: place.x - balls[i].body.x, y: place.y - balls[i].body.y)
         } else {
             guard let edge = edgeWithSnow(at: place) else { return false }
-            let snow = snow.take(edge.id, place.x, 2.2 * pixel) / 9
-            var body = Body(x: place.x, y: edge.y)
-            body.land(on: edge, x: place.x)
-            var ball = RolledBall(id: newID(), body: body, area: snow * 0.7 + 2)
-            ball.isPulled = true
-            ball.squashSpeed = 3
+            let x = heap.rise > 0.5 && heap.edge == edge.id ? heap.x : place.x
+            snow.press(edge.id, x, 3.5 * pixel, to: Snow.step)
+            heap.rise = 0
+            var body = Body(x: x, y: edge.y)
+            body.land(on: edge, x: x)
+            var ball = RolledBall(id: newID(), body: body, area: RolledBall.newArea)
+            ball.isNew = true
+            ball.squashSpeed = 5
             balls.append(ball)
             heldBall = ball.id
             grip = CGPoint(x: 0, y: place.y - edge.y)
-            events.append(.puff(place, amount: 4))
+            events.append(.puff(place, amount: 7))
             makeRoom()
         }
         guard let i = heldBall.flatMap(ballIndex) else { return false }
@@ -241,6 +243,7 @@ extension World {
         balls[i].goal = CGPoint(x: place.x - grip.x, y: place.y - grip.y)
         guard !balls[i].isPulled, hypot(place.x - grabbedAt.x, place.y - grabbedAt.y) > 5 else { return }
         balls[i].isPulled = true
+        balls[i].isNew = false
         if balls[i].below != nil {
             balls[i].below = nil
             balls[i].offset = .zero
@@ -266,25 +269,55 @@ extension World {
         }
     }
 
-    /// A snowman wobbles, and somebody answers.
+    /// A snowman wobbles. Twice in a row bursts the ball.
     private mutating func click(_ i: Int) {
+        if balls[i].isNew {
+            // Hops out of the snow and stays there.
+            balls[i].isNew = false
+            guard !reducesMotion else { return }
+            balls[i].speed.y = 36
+            return balls[i].body.letGo()
+        }
+        let time = ducks.first?.time ?? 0
+        if let last = lastBallClick, last.id == balls[i].id, time - last.time < 0.5 {
+            lastBallClick = nil
+            return breakUp(i, staysAsSnow: true)
+        }
+        lastBallClick = (balls[i].id, time)
         let (root, _) = root(balls[i])
         guard root.finished != nil, let bottom = ballIndex(root.id) else { return balls[i].squashSpeed -= 3 }
         balls[bottom].leanSpeed += 26
-        throwSnowball()
+    }
+
+    /// Only this one bursts, those above tumble down.
+    private mutating func breakUp(_ i: Int, staysAsSnow: Bool) {
+        let ball = balls[i]
+        for (n, j) in chain(i).dropFirst().enumerated() {
+            balls[j].body.x = feet(balls[j]).x
+            balls[j].below = nil
+            balls[j].offset = .zero
+            balls[j].speed = CGPoint(x: n == 0 ? 30 : -30, y: 16)
+            balls[j].tumbles = 1.2
+            balls[j].age = 0
+            balls[j].body.letGo()
+        }
+        if staysAsSnow, let edge = wholeEdges.first(where: { $0.id == root(ball).0.body.platformID }) {
+            snow.give(edge.id, ball.body.x, ball.area * 9, reach: 2 * ball.radius * pixel)
+        }
+        burst(i)
+    }
+
+    /// Takes a ball away, or the whole snowman.
+    public mutating func tidy(_ id: Int) {
+        guard let i = ballIndex(id) else { return }
+        let root = root(balls[i]).0
+        guard root.finished != nil, let bottom = ballIndex(root.id) else { return breakUp(i, staysAsSnow: false) }
+        for id in chain(bottom).map({ balls[$0].id }) { if let i = ballIndex(id) { burst(i) } }
     }
 
     /// The same as a click with the mouse.
     public mutating func clickBall(_ id: Int) {
         if let i = ballIndex(id) { click(i) }
-    }
-
-    /// The mouse wipes snow away, if it is fast and goes along the edge.
-    public mutating func sweep(from start: CGPoint, to end: CGPoint, in seconds: TimeInterval) {
-        let way = abs(end.x - start.x)
-        guard hasSnow, heldBall == nil, way > 450 * seconds, way > 2 * abs(end.y - start.y) else { return }
-        let places = snow.sweep(from: start, to: end, platforms: platforms, inset: Self.inset(scale))
-        if let place = places.randomElement(using: &random) { events.append(.puff(place, amount: 5)) }
     }
 }
 
@@ -337,7 +370,7 @@ extension World {
     }
 
     /// The oldest loose one goes first, then the oldest snowman, never the one in the hand.
-    private mutating func makeRoom() {
+    mutating func makeRoom() {
         while balls.count > Self.maxBalls {
             let held = heldBall.flatMap(ballIndex).map(chain) ?? []
             let others = balls.indices.filter { !held.contains($0) }
@@ -377,7 +410,8 @@ extension World {
             fly(i, dt, edges)
         }
         guard let i = ballIndex(id), balls[i].below == nil else { return }
-        if !balls[i].isPulled, hitDuck(i) { return }
+        balls[i].tumbles = max(0, balls[i].tumbles - dt)
+        if !balls[i].isPulled, balls[i].tumbles == 0, hitDuck(i) { return }
         if let edge = edge(below: i, in: edges), abs(balls[i].body.y - edge.y) < pixel {
             rolled(i, by: (balls[i].body.x - before) / pixel, edges)
         }
@@ -399,7 +433,7 @@ extension World {
         let radius = balls[i].radius
         var body = balls[i].body
         var goal = balls[i].goal
-        let current = edge(below: i, in: edges).flatMap { (-30...8).contains(goal.y - $0.y) ? $0 : nil }
+        let current = edge(below: i, in: edges).flatMap { (-30...6 * pixel).contains(goal.y - $0.y) ? $0 : nil }
         let edge = current ?? edges
             .filter { $0.contains(body.x) && abs(goal.y - $0.y) <= 6 }
             .min { abs(goal.y - $0.y) < abs(goal.y - $1.y) }
@@ -554,7 +588,8 @@ extension World {
     private mutating func grow(_ i: Int) {
         let ball = balls[i]
         guard let id = ball.body.platformID, ball.area < RolledBall.maxArea, above(i) == nil else { return }
-        let snow = snow.take(id, ball.body.x, max(1.2, ball.radius * 0.75) * pixel) / 9
+        // A bit more than what was there, otherwise a snowman takes forever.
+        let snow = snow.take(id, ball.body.x, max(1.2, ball.radius * 0.75) * pixel) / 9 * 1.6
         guard snow > 0 else { return }
         balls[i].area = min(ball.area + snow, RolledBall.maxArea)
         if Int(balls[i].radius * 2) > Int(ball.radius * 2) { balls[i].squashSpeed += 1.6 }
@@ -629,28 +664,18 @@ extension World {
         ducks[i].touch.lastClick = time
         ducks[i].feel.squashSpeed -= 6
         ducks[i].feel.leanSpeed += (fromLeft ? 1 : -1) * (22 + radius * 4)
-        // Only once, otherwise it would never end.
-        if byUser, time - lastRevenge > 3 {
-            lastRevenge = time
-            ducks[i].throwsAt = time + 1.55
-        }
     }
 
-    /// Shakes the snow off and throws one back.
+    /// Shakes the snow off.
     mutating func shakeOff(_ i: Int, _ dt: CGFloat) {
+        guard ducks[i].snow > 0 else { return }
         let time = ducks[i].time
-        if ducks[i].snow > 0 {
-            let since = time - ducks[i].snowSince
-            if since > 1.45 {
-                ducks[i].snow = 0
-            } else if since > 1, !reducesMotion {
-                ducks[i].feel.leanSpeed += sin(time * 52) * 620 * dt
-                if .random(in: 0..<1, using: &random) < dt * 12 { events.append(.puff(head(i), amount: 3)) }
-            }
-        }
-        if let start = ducks[i].throwsAt, time >= start {
-            ducks[i].throwsAt = nil
-            throwSnowball(ducks[i].id)
+        let since = time - ducks[i].snowSince
+        if since > 1.45 {
+            ducks[i].snow = 0
+        } else if since > 1, !reducesMotion {
+            ducks[i].feel.leanSpeed += sin(time * 52) * 620 * dt
+            if .random(in: 0..<1, using: &random) < dt * 12 { events.append(.puff(head(i), amount: 3)) }
         }
     }
 

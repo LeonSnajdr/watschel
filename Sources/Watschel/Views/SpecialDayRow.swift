@@ -63,7 +63,7 @@ struct AddRow: View {
 }
 
 extension SpecialDay {
-    static func today(_ occasion: Occasion) -> SpecialDay {
+    @MainActor static func today(_ occasion: Occasion) -> SpecialDay {
         let now = Calendar.gregorian.dateComponents([.month, .day], from: Clock.now)
         return SpecialDay(occasion: occasion, month: now.month ?? 1, day: now.day ?? 1)
     }

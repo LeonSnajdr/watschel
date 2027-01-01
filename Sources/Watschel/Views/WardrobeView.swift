@@ -271,21 +271,7 @@ struct WardrobeView: View {
     private func tile(_ choice: Outfit.Choice, _ title: String) -> some View {
         let selected = choice == self.choice
         return Button { wear(choice, duck) } label: {
-            VStack(spacing: 4) {
-                portrait(choice)
-                    .frame(width: 86, height: 86)
-                    .background(.quaternary.opacity(0.6))
-                    .clipShape(.rect(cornerRadius: 18))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 18).strokeBorder(Color.duckGreen, lineWidth: selected ? 3 : 0)
-                    }
-                    .highlightsHover(in: AnyShape(.rect(cornerRadius: 18)))
-                Text(title)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(selected ? .primary : .secondary)
-                    .lineLimit(1)
-            }
-            .contentShape(.rect)
+            PictureTile(title: title, isSelected: selected) { portrait(choice) }
         }
         .buttonStyle(SoftButtonStyle(shape: nil))
         .simultaneousGesture(

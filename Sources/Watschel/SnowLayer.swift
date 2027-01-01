@@ -15,8 +15,8 @@ final class SnowLayer {
     private struct Drawn: Equatable {
         let version: Int
         let edges: [Platform]
-        /// The column below the mouse, on its edge.
-        let bump: CGPoint?
+        let heap: [Int]
+        let showsGrip: Bool
     }
 
     private var strips: [Strip] = []
@@ -28,29 +28,19 @@ final class SnowLayer {
     init(model: AppModel) { self.model = model }
 
     /// - Parameters:
-    ///   - edges: what can be seen of the windows, `inset` shorter at both ends.
-    ///   - mouse: where the snow rises a little to meet it.
-    func show(_ snow: Snow, edges: [Platform], inset: CGFloat, mouse: CGPoint?) {
+    ///   - edges: what can be seen of the windows.
+    ///   - showsGrip: where the mouse can pick something up, for trying things out.
+    func show(_ world: World, edges: [Platform], showsGrip: Bool) {
         closePressed()
-        let bump = mouse.flatMap { mouse in
-            edges.first { abs(mouse.y - $0.y) < 20 && mouse.x > $0.minX - inset && mouse.x < $0.maxX + inset }
-                .map { CGPoint(x: (mouse.x / Snow.column).rounded() * Snow.column, y: $0.y) }
-        }
-        let now = Drawn(version: snow.version, edges: edges, bump: bump)
+        let now = Drawn(version: world.snow.version, edges: edges, heap: world.heapLook, showsGrip: showsGrip)
         guard drawn != now else { return }
         drawn = now
 
         var used = 0
         for edge in edges {
-            var (x, steps) = snow.profile(edge.id, from: edge.minX - inset, to: edge.maxX + inset)
+            let strip = world.snowStrip(edge)
+            let steps = strip.steps
             guard steps.contains(where: { $0 > 0 }) else { continue }
-            if let bump, bump.y == edge.y {
-                // Only what can be picked up.
-                for i in steps.indices where steps[i] > 2 {
-                    let distance = abs(x + (CGFloat(i) + 0.5) * Snow.column - bump.x)
-                    steps[i] += Int((3 * max(0, 1 - distance / 10)).rounded())
-                }
-            }
             if used == strips.count { strips.append(addStrip()) }
             if strips[used].steps != steps {
                 strips[used].steps = steps
@@ -58,8 +48,8 @@ final class SnowLayer {
             }
             let width = CGFloat(steps.count) * Snow.column
             strips[used].panel.show(
-                strips[used].image, pixel: Snow.step, feet: CGPoint(x: x + width / 2, y: edge.y - 2 * Snow.step))
-            strips[used].grip.show(steps, at: CGPoint(x: x, y: edge.y))
+                strips[used].image, pixel: Snow.step, feet: CGPoint(x: strip.x + width / 2, y: edge.y - 2 * Snow.step))
+            strips[used].grip.show(strip.grip, at: CGPoint(x: strip.x, y: edge.y), isVisible: showsGrip)
             used += 1
         }
         while strips.count > used { close(strips.removeLast()) }
@@ -102,6 +92,7 @@ private final class GripPanel: NSPanel {
     private static let bottom = 2 * Snow.step
     private let view: GrabView
     private var steps: [Int] = []
+    private var color: CGColor?
     var isPressed: Bool { view.isPressed }
 
     init(model: AppModel) {
@@ -117,22 +108,23 @@ private final class GripPanel: NSPanel {
     }
 
     /// - Parameter place: the left end on the edge.
-    func show(_ steps: [Int], at place: CGPoint) {
+    func show(_ steps: [Int], at place: CGPoint, isVisible showsGrip: Bool) {
         let height = CGFloat(steps.max() ?? 0) * Snow.step - Self.bottom
         guard height > 0 else { return orderOut(nil) }
         let frame = CGRect(
             x: place.x, y: place.y + Self.bottom, width: CGFloat(steps.count) * Snow.column, height: height)
         if frame != self.frame { setFrame(frame, display: true) }
-        if steps != self.steps {
+        let color = CGColor.grip(isVisible: showsGrip)
+        if steps != self.steps || color != self.color {
             self.steps = steps
-            cover(steps)
+            self.color = color
+            cover(steps, color)
         }
         if !isVisible { orderFrontRegardless() }
     }
 
-    private func cover(_ steps: [Int]) {
+    private func cover(_ steps: [Int], _ color: CGColor) {
         guard let root = view.layer else { return }
-        // Not a bit higher than the snow.
         var pieces: [(first: Int, count: Int, step: Int)] = []
         for (i, step) in steps.enumerated() where step > 2 {
             if let last = pieces.last, last.first + last.count == i, last.step == step {
@@ -145,17 +137,22 @@ private final class GripPanel: NSPanel {
         CATransaction.setDisableActions(true)
         while (root.sublayers?.count ?? 0) > pieces.count { root.sublayers?.last?.removeFromSuperlayer() }
         while (root.sublayers?.count ?? 0) < pieces.count {
-            let layer = CALayer()
-            // Cannot be seen, but is enough for macOS to notice clicks.
-            layer.backgroundColor = CGColor(gray: 1, alpha: 0.01)
-            root.addSublayer(layer)
+            root.addSublayer(CALayer())
         }
         for (piece, layer) in zip(pieces, root.sublayers ?? []) {
+            layer.backgroundColor = color
             layer.frame = CGRect(
                 x: CGFloat(piece.first) * Snow.column, y: 0, width: CGFloat(piece.count) * Snow.column,
                 height: CGFloat(piece.step) * Snow.step - Self.bottom)
         }
         CATransaction.commit()
+    }
+}
+
+extension CGColor {
+    /// Cannot be seen, but is enough for macOS to notice clicks.
+    static func grip(isVisible: Bool) -> CGColor {
+        isVisible ? CGColor(red: 0.21, green: 0.72, blue: 0.42, alpha: 0.35) : CGColor(gray: 1, alpha: 0.01)
     }
 }
 
@@ -184,6 +181,8 @@ final class GrabView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
+        // AppKit opens the context menu for control-click.
+        if ball != nil, event.modifierFlags.contains(.control) { return super.mouseDown(with: event) }
         isPressed = true
         model.grab(ball, event.timestamp)
     }
@@ -191,6 +190,13 @@ final class GrabView: NSView {
     override func mouseUp(with event: NSEvent) {
         isPressed = false
         model.letGo(event.timestamp)
+    }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let ball else { return nil }
+        let menu = NSMenu()
+        let meant = model.ball(near: ball)
+        menu.addItem(ActionItem("Wegräumen") { [model] in model.tidy(meant) })
+        return menu
     }
     override func accessibilityPerformPress() -> Bool {
         if let ball { model.clickBall(ball) }
