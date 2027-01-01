@@ -73,7 +73,7 @@ enum SpriteImages {
     private static let party: [Character: Int] = [
         "p": 0xF48FB1, "b": 0x5AA9E6, "y": 0xF4CF58, "g": 0x63A557, "r": 0xE8853A,
     ]
-    static let confettiColors = Array(party.values.sorted())
+    static let confettiColors = party.values.sorted()
 
     private static let cakeColors: [Character: Int] = [
         "k": 0xE8853A, "K": 0xF4CF58, "v": 0xFFF8EC, "p": 0xF48FB1, "n": 0x9A6234, "w": 0xD9DEE8,
@@ -98,7 +98,7 @@ enum SpriteImages {
 
     static func garland(_ count: Int) -> CGImage {
         if let known = garlands[count] { return known }
-        let garland = image(Sprites.garland(count), party)
+        let garland = image(Sprites.garland(count), party.merging(["w": 0x9A6234]) { first, _ in first })
         garlands = [count: garland]
         return garland
     }
@@ -147,12 +147,15 @@ enum SpriteImages {
             data: nil, width: width, height: grid.count, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        // Straight into memory, because wide strips of snow are drawn often.
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
         for (y, row) in grid.enumerated() {
             for (x, color) in row.enumerated() where color != Piece.clear {
-                context.setFillColor(
-                    red: CGFloat(color >> 16 & 0xFF) / 255, green: CGFloat(color >> 8 & 0xFF) / 255,
-                    blue: CGFloat(color & 0xFF) / 255, alpha: 1)
-                context.fill(CGRect(x: x, y: grid.count - 1 - y, width: 1, height: 1))
+                let pixel = pixels + y * context.bytesPerRow + x * 4
+                pixel[0] = UInt8(color >> 16 & 0xFF)
+                pixel[1] = UInt8(color >> 8 & 0xFF)
+                pixel[2] = UInt8(color & 0xFF)
+                pixel[3] = 255
             }
         }
         return context.makeImage()!

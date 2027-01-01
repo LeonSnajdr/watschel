@@ -379,6 +379,7 @@ public struct World: Sendable {
         let t = ducks[i].timer
         if t >= 1 {
             ducks[i].body.land(on: target, x: target.originX + x)
+            ducks[i].body.y = goal
             set(i, .rest, .random(in: 1...3, using: &random))
         } else {
             ducks[i].body.x = from.x + (target.originX + x - from.x) * t

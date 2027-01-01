@@ -18,11 +18,16 @@ final class SnowLayer {
         // lies there if the Dock is hidden.
         let floors = NSScreen.screens.enumerated()
             .filter { $1.visibleFrame.minY == $1.frame.minY }
-            .map { WindowInfo(id: -1 - $0, frame: CGRect(x: $1.frame.minX, y: $1.frame.minY - 1, width: $1.frame.width, height: 1)) }
+            .map { index, screen in
+                let area = screen.visibleFrame
+                return WindowInfo(id: -1 - index, frame: CGRect(x: area.minX, y: area.minY - 1, width: area.width, height: 1))
+            }
+        // Snow that slides off behind another window is not seen.
         var puffs = snow.fall(elapsed, on: windows + floors, rate: rate)
+            .filter { place in edges.contains { $0.y == place.y && $0.contains(place.x) } }
         snow.tread(world)
         let now = NSEvent.mouseLocation
-        if now != mouse { puffs += snow.sweep(from: mouse, to: now, platforms: edges) }
+        if now != mouse { puffs += snow.sweep(from: mouse, to: now, platforms: edges, inset: inset) }
         mouse = now
 
         let time = ProcessInfo.processInfo.systemUptime
@@ -59,7 +64,7 @@ final class SnowLayer {
                 let panel = SpritePanel()
                 // In front of the feet of the ducks.
                 panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
-                panel.collectionBehavior = .everywhere(overFullScreen: false)
+                panel.collectionBehavior = .everywhere(overFullScreen: true)
                 strips.append((panel, [], SpriteImages.snow([0])))
             }
             if strips[used].steps != steps {

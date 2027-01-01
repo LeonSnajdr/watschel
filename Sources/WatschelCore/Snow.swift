@@ -110,16 +110,20 @@ public struct Snow: Sendable {
         }
     }
 
-    /// The mouse wipes along a line. Only reaches what can be seen, so only the given platforms.
+    /// The mouse wipes along a line. Only reaches what can be seen, so only the given platforms, which are `inset`
+    /// shorter at both ends.
     /// - Returns: where snow flies up.
-    public mutating func sweep(from start: CGPoint, to end: CGPoint, platforms: [Platform]) -> [CGPoint] {
+    public mutating func sweep(from start: CGPoint, to end: CGPoint, platforms: [Platform], inset: CGFloat = 0)
+        -> [CGPoint]
+    {
         guard !covers.isEmpty, start != end else { return [] }
         var puffs: [CGPoint] = []
         let steps = min(Int(hypot(end.x - start.x, end.y - start.y) / 6) + 1, 400)
         for step in 1...steps {
             let t = CGFloat(step) / CGFloat(steps)
             let point = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
-            for platform in platforms where platform.contains(point.x) && abs(point.y - platform.y - 4) < 8 {
+            for platform in platforms
+            where platform.distance(to: point.x) <= inset && abs(point.y - platform.y - 4) < 8 {
                 let height = height(platform.id, at: point.x)
                 press(platform.id, point.x, 9, to: 0)
                 if height >= 2 * Self.step { puffs.append(CGPoint(x: point.x, y: platform.y)) }

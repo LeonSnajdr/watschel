@@ -204,15 +204,19 @@ public enum Sprites {
         return rows
     }()
 
-    /// Pennants on a string, for the top edge of a window.
+    /// Pennants between two posts, for the top edge of a window.
     public static func garland(_ count: Int) -> [[Character]] {
         let colors: [Character] = ["p", "b", "y", "g", "r"]
-        var rows = [[Character]](repeating: [Character](repeating: ".", count: count * 7), count: 6)
+        var rows = [[Character]](repeating: [Character](repeating: ".", count: count * 7 + 2), count: 10)
+        for row in rows.indices {
+            rows[row][0] = "w"
+            rows[row][count * 7 + 1] = "w"
+        }
         for i in 0..<count {
             let color = colors[i % colors.count]
             let sag = [0, 1, 2, 1, 0][i % 5]
             for (row, cells) in [0..<5, 0..<5, 1..<4, 2..<3].enumerated() {
-                for x in cells { rows[sag + row][i * 7 + 1 + x] = color }
+                for x in cells { rows[sag + row][i * 7 + 2 + x] = color }
             }
         }
         return rows

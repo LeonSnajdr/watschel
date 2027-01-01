@@ -10,17 +10,19 @@ struct SpecialDayRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            picker("Anlass", $day.occasion, [Occasion.birthday, .anniversary]) { $0 == .birthday ? "Geburtstag" : "Jahrestag" }
+            picker("Anlass", $day.occasion, [Occasion.birthday, .anniversary]) { Self.name($0) }
             Spacer()
             picker("Tag", $day.day, Array(1...SpecialDay.length(ofMonth: day.month))) { "\($0)." }
             picker("Monat", month, Array(1...12)) { Self.months[$0 - 1] }
-            Button("Tag entfernen", systemImage: "minus", action: remove)
+            Button("\(Self.name(day.occasion)) am \(day.day). \(Self.months[day.month - 1]) entfernen", systemImage: "minus", action: remove)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.circle)
                 .help("Tag entfernen")
         }
     }
+
+    private static func name(_ occasion: Occasion) -> String { occasion == .birthday ? "Geburtstag" : "Jahrestag" }
 
     /// Shorter months take their last day.
     private var month: Binding<Int> {

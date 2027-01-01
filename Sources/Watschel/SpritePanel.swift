@@ -64,9 +64,13 @@ final class SpritePanel: NSPanel {
 final class ClickView: NSView {
     private let action: () -> Void
 
-    init(action: @escaping () -> Void) {
+    /// - Parameter label: what it is, for VoiceOver.
+    init(_ label: String, action: @escaping () -> Void) {
         self.action = action
         super.init(frame: .zero)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
     }
 
     @available(*, unavailable)
@@ -74,6 +78,10 @@ final class ClickView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { action() }
+    override func accessibilityPerformPress() -> Bool {
+        action()
+        return true
+    }
 }
 
 /// Petting, carrying and the context menu.

@@ -10,7 +10,9 @@ struct Sky: Equatable {
     }
 
     var fall: Fall
-    var hasFireworks = false
+    var fireworks: Fireworks?
+
+    enum Fireworks { case few, many }
 }
 
 /// Snow, petals, leaves, butterflies, confetti and fireworks. Core Animation moves everything, so this costs no work per frame.
@@ -48,15 +50,15 @@ final class WeatherView: NSView {
         super.viewDidMoveToWindow()
         visitors?.cancel()
         visitors = nil
-        let hasFireworks = sky.hasFireworks
-        guard window != nil, hasFireworks || sky.fall == .season(.spring) || sky.fall == .season(.summer) else { return }
+        let fireworks = sky.fireworks
+        guard window != nil, fireworks != nil || sky.fall == .season(.spring) || sky.fall == .season(.summer) else { return }
         visitors = Task { [weak self] in
             var pause = 2.0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(pause))
                 guard !Task.isCancelled, let self else { return }
-                if window?.occlusionState.contains(.visible) == true { hasFireworks ? launchRocket() : flyButterfly() }
-                pause = hasFireworks ? .random(in: 1.5...5) : .random(in: 25...60) / amount
+                if window?.occlusionState.contains(.visible) == true { fireworks == nil ? flyButterfly() : launchRocket() }
+                pause = .random(in: fireworks == .many ? 2...5 : 25...60) / amount
             }
         }
     }

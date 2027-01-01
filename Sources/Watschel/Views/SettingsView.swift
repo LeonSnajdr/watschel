@@ -40,7 +40,7 @@ struct SettingsView: View {
                         ToggleRow(
                             title: "Bei Vollbild ausblenden", detail: "Filme und Spiele bleiben entenfrei",
                             isOn: $model.hideInFullScreen)
-                        Row(title: "Schnee, Blüten und Blätter") {
+                        Row(title: "Schnee, Blüten und Blätter", detail: "Auch Konfetti und Feuerwerk an Festen") {
                             Picker("Schnee, Blüten und Blätter", selection: $model.weather) {
                                 Text("Aus").tag(0.0)
                                 Text("Wenig").tag(1.0)
@@ -104,7 +104,6 @@ struct SettingsView: View {
                 .padding(.bottom, 16)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.never)
             // As high as the longest fixed tab, so that the window keeps its size.
             .frame(height: 244)
         }

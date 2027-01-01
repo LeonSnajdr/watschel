@@ -24,12 +24,11 @@ final class AppModel {
     var quacks: Bool { didSet { defaults.set(quacks, forKey: "quacks") } }
     var volume: Double { didSet { defaults.set(volume, forKey: "volume") } }
     var onlyQuackOnClick: Bool { didSet { defaults.set(onlyQuackOnClick, forKey: "onlyQuackOnClick") } }
-    var sleepAtNight: Bool { didSet { defaults.set(sleepAtNight, forKey: "sleepAtNight") } }
+    var sleepAtNight: Bool { didSet { defaults.set(sleepAtNight, forKey: "sleepAtNight"); updateCalendar() } }
     /// Yawning and sitting close to mama before the night, nightcaps while it lasts.
-    var cuddlesAtNight: Bool { didSet { defaults.set(cuddlesAtNight, forKey: "cuddlesAtNight") } }
-    var celebrates: Bool { didSet { defaults.set(celebrates, forKey: "celebrates") } }
-    /// Only valid ones are saved.
-    var specialDays: [SpecialDay] { didSet { save(specialDays, "specialDays") } }
+    var cuddlesAtNight: Bool { didSet { defaults.set(cuddlesAtNight, forKey: "cuddlesAtNight"); updateCalendar() } }
+    var celebrates: Bool { didSet { defaults.set(celebrates, forKey: "celebrates"); updateCalendar() } }
+    var specialDays: [SpecialDay] { didSet { save(specialDays, "specialDays"); updateCalendar() } }
     /// Snow stays on windows.
     var snowSettles: Bool { didSet { defaults.set(snowSettles, forKey: "snowSettles") } }
     var hideInFullScreen: Bool {
@@ -112,7 +111,7 @@ final class AppModel {
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let weatherPanels = WeatherPanels()
     @ObservationIgnored private let snow = SnowLayer()
-    @ObservationIgnored private var hasFireworks = false
+    @ObservationIgnored private var fireworks: Sky.Fireworks?
 
     /// Ids of panels that do not belong to anything in the world. Those start at 1.
     private static let garlandID = 0
@@ -165,6 +164,7 @@ final class AppModel {
         outfits = (0...Self.maxChicks).map { saved.indices.contains($0) ? saved[$0] ?? Outfit() : Outfit() }
         world.scale = size
         observe()
+        updateCalendar()
     }
 
     private func observe() {
@@ -334,7 +334,7 @@ final class AppModel {
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
         guard showsWeather, timer != nil else { return weatherPanels.hide() }
         let fall = occasion.map(Sky.Fall.occasion) ?? .season(Season(month: month))
-        weatherPanels.show(Sky(fall: fall, hasFireworks: hasFireworks), amount: weather, overFullScreen: !hideInFullScreen)
+        weatherPanels.show(Sky(fall: fall, fireworks: fireworks), amount: weather, overFullScreen: !hideInFullScreen)
     }
 
     // MARK: Loop
@@ -413,12 +413,12 @@ final class AppModel {
                 windows: source.windows, screens: source.screens,
                 headroom: 66 * size, minWidth: 90 * size, inset: inset)
         }
-        world.hasSnow = snowSettles && weather > 0 && Season(month: month) == .winter
+        world.hasSnow = snowSettles && showsWeather && Season(month: month) == .winter
         for event in world.tick(now - lastTick, platforms: edges) { react(to: event) }
         if world.hasSnow {
             snow.update(
                 now - lastTick, windows: windows, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) },
-                inset: inset, world: world, rate: showsWeather ? weather : 0)
+                inset: inset, world: world, rate: occasion == nil ? weather : 0)
         } else {
             snow.clear()
         }
@@ -452,13 +452,16 @@ final class AppModel {
         let mood = Mood(at: time, isNight: current?.isNight == true)
         world.mood = sleepAtNight && cuddlesAtNight && reason != .newYear ? mood : .awake
 
+        // A rocket now and then in the evening, many around midnight.
         let hour = Calendar.current.component(.hour, from: time)
-        let rockets = reason == .newYear && (hour >= 18 || hour < 1)
+        let minute = Calendar.current.component(.minute, from: time)
+        let isMidnight = hour == 23 && minute >= 55 || hour == 0 && minute < 20
+        let rockets: Sky.Fireworks? = reason != .newYear || (1..<18).contains(hour) ? nil : isMidnight ? .many : .few
         let now = Self.currentMonth()
-        guard now != month || reason != occasion || rockets != hasFireworks else { return }
+        guard now != month || reason != occasion || rockets != fireworks else { return }
         month = now
         occasion = reason
-        hasFireworks = rockets
+        fireworks = rockets
         world.occasion = reason
         looks = [:]
         updateWeather()
@@ -467,7 +470,7 @@ final class AppModel {
     private func react(to event: Event) {
         switch event {
         case .puff(let place): if !isCovered(place) { BurstPanel.snow(at: place, amount: 14) }
-        case .confetti(let place): if let occasion { BurstPanel.confetti(occasion, at: place) }
+        case .confetti(let place): if let occasion, !isCovered(place) { BurstPanel.confetti(occasion, at: place) }
         case .quack, .chatter, .munch: play(event)
         }
     }
@@ -509,17 +512,19 @@ final class AppModel {
         }
         if let treat = world.treat {
             show(treat.id, SpriteImages.treat(treat), at: treat.body.feet) {
-                ClickView { [weak self] in
+                ClickView(treat.occasion == .anniversary ? "Blumenstrauß" : "Torte, Kerze auspusten") { [weak self] in
                     self?.world.celebrate()
                     self?.hurry()
                 }
             }
-            showGarland(below: treat) { show(Self.garlandID, $0, at: $1) }
+            showGarland(beside: treat) { show(Self.garlandID, $0, at: $1) }
+            // Behind the ducks.
+            panels[Self.garlandID]?.level = NSWindow.Level(NSWindow.Level.floating.rawValue - 1)
         }
         if let snowman = world.snowman {
             if snowman.isFinished {
                 show(snowman.id, SpriteImages.snowman, at: snowman.body.feet) {
-                    ClickView { [weak self] in self?.throwSnowball() }
+                    ClickView("Schneemann, Schneeball werfen") { [weak self] in self?.throwSnowball() }
                 }
             } else {
                 for ball in snowman.balls {
@@ -532,19 +537,15 @@ final class AppModel {
         for id in unused { panels.removeValue(forKey: id)?.close() }
     }
 
-    /// Hangs on the window the cake stands on, to the right of the window buttons.
-    private func showGarland(below treat: Treat, show: (CGImage, CGPoint) -> Void) {
+    /// Stands on the window of the cake, so that it covers no tabs or titles.
+    private func showGarland(beside treat: Treat, show: (CGImage, CGPoint) -> Void) {
         guard treat.occasion != .anniversary,
             let edge = edges.first(where: { $0.id == treat.body.platformID && $0.contains(treat.body.x) }), edge.id > 0
         else { return }
         let pixel = SpriteImages.crisp(3 * size)
-        let start = max(edge.minX - inset + 12, edge.originX + 76)
-        let count = Int((edge.maxX + inset - 12 - start) / (7 * pixel))
+        let count = Int((edge.width - 2 * pixel) / (7 * pixel))
         guard count > 0 else { return }
-        let image = SpriteImages.garland(count)
-        show(
-            image,
-            CGPoint(x: start + CGFloat(image.width) * pixel / 2, y: edge.y - CGFloat(image.height) * pixel))
+        show(SpriteImages.garland(count), CGPoint(x: (edge.minX + edge.maxX) / 2, y: edge.y))
     }
 
     private func isCovered(_ feet: CGPoint) -> Bool { coveredScreens.contains { $0.contains(feet) } }

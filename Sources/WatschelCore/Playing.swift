@@ -107,8 +107,13 @@ extension World {
 
     /// Whether there is any place wide enough.
     public var canBuildSnowman: Bool {
-        hasSnow && !sleeping && snowman?.isFinished != false && ducks.contains { !$0.stays }
-            && platforms.contains { $0.width >= Self.roomForSnowman * scale }
+        guard hasSnow, !sleeping, mood != .cuddly, bread.isEmpty, snowman?.isFinished != false,
+            let mama = ducks.first, ducks.contains(where: { !$0.stays })
+        else { return false }
+        // Mama goes to another place if hers is too narrow, unless she has to stay.
+        return platforms.contains {
+            $0.width >= Self.roomForSnowman * scale && (!mama.stays || $0.id == mama.body.platformID && $0.contains(mama.body.x))
+        }
     }
 
     public mutating func buildSnowman() {
@@ -130,6 +135,7 @@ extension World {
         guard snowman != nil else {
             if mood == .awake, !sleeping, occasion == nil { snowmanPause -= dt }
             if snowmanPause <= 0 { wantsSnowman = true }
+            if sleeping || mood == .cuddly { wantsSnowman = false }
             if wantsSnowman { startSnowman() }
             return
         }

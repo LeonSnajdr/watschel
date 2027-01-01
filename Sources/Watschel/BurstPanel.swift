@@ -20,12 +20,13 @@ enum BurstPanel {
         panel.makeTransparent()
         panel.ignoresMouseEvents = true
         panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
-        panel.collectionBehavior = .everywhere(overFullScreen: false)
+        panel.collectionBehavior = .everywhere(overFullScreen: true)
         let root = CALayer()
         let view = NSView()
         view.layer = root
         view.wantsLayer = true
         panel.contentView = view
+        panel.orderFrontRegardless()
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { panel.close() } }
@@ -57,7 +58,6 @@ enum BurstPanel {
             particle.add(group, forKey: nil)
         }
         CATransaction.commit()
-        panel.orderFrontRegardless()
     }
 }
 

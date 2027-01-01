@@ -330,6 +330,17 @@ extension World {
         #expect(world.isCalm)
     }
 
+    @Test func noSnowmanAtBedtime() {
+        var world = family()
+        world.hasSnow = true
+        world.mood = .cuddly
+        #expect(!world.canBuildSnowman)
+        world.buildSnowman()
+        world.mood = .awake
+        world.run(20)
+        #expect(world.snowman == nil)
+    }
+
     @Test func nobodyHasToBuild() {
         var world = family()
         world.hasSnow = true
