@@ -15,6 +15,7 @@ final class AppModel {
             if welcomed { world.setChicks(chicks) }
         }
     }
+    nonisolated static let sizes = 0.5...2.0
     var size: Double {
         didSet {
             defaults.set(size, forKey: "size")

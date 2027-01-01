@@ -124,6 +124,25 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         #expect(world.ducks.allSatisfy { $0.body.platformID == -1 })
     }
 
+    @Test(arguments: [false, true]) func chicksRunToMamaInsteadOfFlying(cuddly: Bool) {
+        let edges = build([window(1, 100, 200, 400, 250)])
+        var world = family(chicks: 3, on: edges)
+        world.run(10, edges)
+        if cuddly { world.mood = .cuddly }
+        // Mama is carried far away, down to the floor.
+        world.hold(world.ducks[0].id, x: 1300, y: 75)
+        world.drop(world.ducks[0].id)
+        for _ in 0..<(20 * 30) {
+            world.nap(world.ducks[0].id)
+            let before = world.ducks
+            world.run(1.0 / 30, edges)
+            for (old, new) in zip(before, world.ducks).dropFirst() where new.pose == .flap && !new.onBack {
+                #expect(abs(new.body.x - old.body.x) < 3, "only the last bit is hopped")
+            }
+        }
+        #expect(world.ducks.allSatisfy { $0.body.platformID == -1 && abs($0.body.x - 1300) < 200 })
+    }
+
     @Test(arguments: 0..<20 as Range<UInt64>) func breadIsEatenOrDisappears(seed: UInt64) {
         let edges = build([window(1, 200, 200, 500, 250)])
         var world = family(chicks: 3, seed: seed, on: edges)

@@ -19,6 +19,8 @@ struct WardrobeView: View {
     @GestureState private var drag: Drag?
     /// Where the ducks are, to drop clothes on them.
     @State private var places: [Int: CGRect] = [:]
+    /// The keyboard belongs to the name field.
+    @FocusState private var isNaming: Bool
     @Namespace private var glass
 
     private static let cardWidth: CGFloat = 320
@@ -62,7 +64,10 @@ struct WardrobeView: View {
             if !Task.isCancelled { happy = false }
         }
         .onChange(of: draft == nil) { asks = false }
-        .onChange(of: draft?.cells) { asks = false }
+        .onChange(of: draft?.cells) {
+            asks = false
+            isNaming = false
+        }
         .onChange(of: model.wardrobeRequests) {
             // Anything already painted stays.
             if draft?.isChanged == false { model.draft = nil }
@@ -148,7 +153,7 @@ struct WardrobeView: View {
                         model.draft?.undo()
                     }
                     .disabled(draft.history.isEmpty)
-                    .keyboardShortcut("z")
+                    .keyboardShortcut(isNaming ? nil : KeyboardShortcut("z"))
                     Spacer(minLength: 0)
                     if asks {
                         confirmation("Verwerfen") { model.draft = nil }
@@ -158,14 +163,14 @@ struct WardrobeView: View {
                                 if draft.isChanged { asks = true } else { model.draft = nil }
                             }
                         }
-                        .keyboardShortcut(.cancelAction)
+                        .keyboardShortcut(isNaming ? nil : .cancelAction)
                     }
                     GlassButton(title: "Fertig", symbol: "checkmark", id: "main", namespace: glass, tint: .duckGreen) {
                         finish(draft)
                     }
                     .disabled(draft.isEmpty)
-                    // Return answers no question.
-                    .keyboardShortcut(asks ? nil : .defaultAction)
+                    // Return answers no question and only ends typing a name.
+                    .keyboardShortcut(asks || isNaming ? nil : .defaultAction)
                 } else {
                     GlassPicker(
                         selection: Binding(get: { model.slot }, set: { model.slot = $0 }),
@@ -334,6 +339,22 @@ struct WardrobeView: View {
     private func easel(_ draft: Draft) -> some View {
         Easel(
             duck: SpriteImages.duck(model.kind(draft.duck), .stand), kind: model.kind(draft.duck), draft: binding(draft))
+            .overlay(alignment: .top) { nameField(draft).padding(.top, 8) }
+    }
+
+    /// At the height of the buttons, beside those of the window.
+    private func nameField(_ draft: Draft) -> some View {
+        let name = Binding(get: { binding(draft).wrappedValue.name ?? "" }, set: { binding(draft).wrappedValue.name = $0 })
+        return TextField("Name", text: name, prompt: Text("Name geben"))
+            .textFieldStyle(.plain)
+            .font(.system(size: 13, weight: .medium))
+            .multilineTextAlignment(.center)
+            .focused($isNaming)
+            .onSubmit { isNaming = false }
+            .onExitCommand { isNaming = false }
+            .padding(.horizontal, 14)
+            .frame(width: 170, height: 36)
+            .glass()
     }
 
     /// Keeps showing the last state while the painting fades out.
@@ -343,7 +364,7 @@ struct WardrobeView: View {
 
     private func finish(_ draft: Draft) {
         let piece = Piece(
-            id: draft.id ?? UUID().uuidString, name: draft.name ?? "Selbst gemalt", slot: draft.slot, cells: draft.cells)
+            id: draft.id ?? UUID().uuidString, name: draft.finalName, slot: draft.slot, cells: draft.cells)
         // Other windows may have asked for another duck or removed this one meanwhile.
         let duck = min(draft.duck, model.chicks)
         model.dressed = duck

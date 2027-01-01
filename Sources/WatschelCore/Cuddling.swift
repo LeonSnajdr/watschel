@@ -21,8 +21,7 @@ extension World {
 
         let place = climbs ? min(max(backX, target.minX), target.maxX) : cuddlePlace(i, on: target)
         if target != platform {
-            guard ducks[i].timer <= 0 else { return false }
-            hop(i, to: target, x: place)
+            run(i, from: platform, to: target, x: place)
             return true
         }
         let distance = abs(place - x)

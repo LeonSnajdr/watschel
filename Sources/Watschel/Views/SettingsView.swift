@@ -60,7 +60,7 @@ struct SettingsView: View {
                         }
                         Row(title: "Küken") { ChickStepper(count: $model.chicks) }
                         Row(title: "Größe") {
-                            Slider(value: $model.size, in: 0.7...1.6).frame(width: 150).tint(.duckGreen)
+                            Slider(value: $model.size, in: AppModel.sizes).frame(width: 150).tint(.duckGreen)
                                 .accessibilityLabel("Größe")
                         }
                         ToggleRow(title: "Nachts schlafen", detail: "Von 22 bis 7 Uhr", isOn: $model.sleepAtNight)

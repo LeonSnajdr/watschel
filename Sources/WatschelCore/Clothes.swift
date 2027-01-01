@@ -27,6 +27,9 @@ public struct Piece: Codable, Hashable, Identifiable, Sendable {
 
     public static let empty = [Int](repeating: clear, count: columns.count * rows.count)
 
+    /// Names have to fit below a tile.
+    public static func shortened(_ name: String) -> String { String(name.unicodeScalars.prefix(30)) }
+
     public static func index(column: Int, row: Int) -> Int? {
         guard columns.contains(column), rows.contains(row) else { return nil }
         return (row - rows.lowerBound) * columns.count + column - columns.lowerBound
@@ -44,7 +47,7 @@ public struct Piece: Codable, Hashable, Identifiable, Sendable {
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
-        name = String(try values.decode(String.self, forKey: .name).unicodeScalars.prefix(30))
+        name = Self.shortened(try values.decode(String.self, forKey: .name))
         slot = try values.decode(Slot.self, forKey: .slot)
         cells = try values.decode([Int].self, forKey: .cells)
         guard !id.isEmpty, id.count <= 50, cells.count == Self.empty.count,

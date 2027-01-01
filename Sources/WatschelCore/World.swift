@@ -269,8 +269,10 @@ public struct World: Sendable {
         guard case .walk(let target, let hurry) = ducks[i].state else { return }
         let x = ducks[i].body.x
         let goal = min(max(target, platform.minX), platform.maxX)
-        let distance = (hurry ? 90 : 35) * scale * dt
-        ducks[i].steps += hurry ? dt * 2 : dt
+        // The further behind, the faster.
+        let speed = hurry ? min(max(abs(goal - x), 90 * scale), 240 * scale) : 35 * scale
+        let distance = speed * dt
+        ducks[i].steps += hurry ? dt * min(speed / (45 * scale), 4) : dt
         if goal != x { ducks[i].facesLeft = goal < x }
         if abs(goal - x) <= distance {
             ducks[i].body.land(on: platform, x: goal)
@@ -339,8 +341,7 @@ public struct World: Sendable {
         let place = mama.body.x + (onRight ? 1 : -1) * (gap * CGFloat(i) + 16 * scale)
 
         if target != platform {
-            guard ducks[i].timer <= 0 else { return false }
-            hop(i, to: target, x: place)
+            run(i, from: platform, to: target, x: place)
             return true
         }
 
@@ -356,6 +357,17 @@ public struct World: Sendable {
     }
 
     // MARK: Hopping
+
+    /// Runs as close as possible to a place on another platform, and only hops the rest.
+    mutating func run(_ i: Int, from platform: Platform, to target: Platform, x: CGFloat) {
+        let landing = min(max(x, target.minX), target.maxX)
+        let start = min(max(landing, platform.minX), platform.maxX)
+        if abs(start - ducks[i].body.x) <= 12 * scale {
+            hop(i, to: target, x: start)
+        } else {
+            ducks[i].state = .walk(to: start, hurry: true)
+        }
+    }
 
     mutating func hop(_ i: Int, to platform: Platform, x: CGFloat) {
         ducks[i].onBack = false

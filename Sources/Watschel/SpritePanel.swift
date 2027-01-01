@@ -140,6 +140,7 @@ final class DuckView: NSView {
         menu.addItem(ActionItem("Schlafen legen") { model.nap(duck) })
         menu.addItem(
             ActionItem("Hierbleiben", isOn: model.stays(duck)) { model.setStays(duck, !model.stays(duck)) })
+        menu.addItem(sizeItem())
         if model.hasSnow {
             menu.addItem(.separator())
             menu.addItem(ActionItem("Schneeball werfen") { model.throwSnowball(duck) })
@@ -148,5 +149,17 @@ final class DuckView: NSView {
         menu.addItem(.separator())
         menu.addItem(ActionItem("Alle Enten ausblenden") { model.hidden = true })
         return menu
+    }
+
+    /// For the whole family, like the slider in the settings.
+    private func sizeItem() -> NSMenuItem {
+        let model = model
+        let item = NSMenuItem(title: "Größe aller Enten", action: nil, keyEquivalent: "")
+        let sizes = NSMenu()
+        for (title, size) in [("Klein", 0.7), ("Normal", 1), ("Groß", 1.5), ("Riesig", 2)] {
+            sizes.addItem(ActionItem(title, isOn: abs(model.size - size) < 0.05) { model.size = size })
+        }
+        item.submenu = sizes
+        return item
     }
 }

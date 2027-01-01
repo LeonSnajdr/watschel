@@ -111,6 +111,7 @@ struct HeaderScene: View {
     private func sprite(_ kind: Kind, _ index: Int, pixel: CGFloat) -> some View {
         Sprite(
             image: SpriteImages.duck(kind, sleeping ? .sleep : .stand, wearing: wearing(index)),
-            pixel: SpriteImages.crisp(pixel * size))
+            // Larger ones have no room here.
+            pixel: SpriteImages.crisp(pixel * min(size, 1.6)))
     }
 }
