@@ -44,7 +44,7 @@ extension View {
 
 /// Gets a little darker (or lighter in dark mode) under the mouse and gives way when pressed.
 struct SoftButtonStyle: ButtonStyle {
-    /// Nil if the label shows by itself where the mouse is.
+    /// Nil if the label itself shows where the mouse is and whether it can be clicked.
     var shape: AnyShape? = AnyShape(.capsule)
 
     func makeBody(configuration: Configuration) -> some View { Soft(configuration: configuration, shape: shape) }
@@ -55,31 +55,42 @@ struct SoftButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
-            configuration.label
-                .highlightsHover(in: shape)
-                .contentShape(.rect)
-                .opacity(isEnabled ? 1 : 0.35)
+            label
                 .scaleEffect(configuration.isPressed ? 0.94 : 1)
                 .animation(.bouncy(duration: 0.2), value: configuration.isPressed)
+        }
+
+        @ViewBuilder
+        private var label: some View {
+            if let shape {
+                configuration.label
+                    .contentShape(.rect)
+                    .highlightsHover(in: shape)
+                    .opacity(isEnabled ? 1 : 0.35)
+            } else {
+                configuration.label
+            }
         }
     }
 }
 
 private struct HoverHighlight: ViewModifier {
-    let shape: AnyShape?
+    let shape: AnyShape
     @State private var hovered = false
     @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
         content
-            .overlay { shape?.fill(.primary.opacity(hovered && isEnabled ? 0.1 : 0)).allowsHitTesting(false) }
+            .overlay { shape.fill(.primary.opacity(hovered && isEnabled ? 0.1 : 0)).allowsHitTesting(false) }
             .onHover { hovered = $0 }
+            // Disabled views do not notice that the mouse leaves.
+            .onChange(of: isEnabled) { hovered = false }
             .animation(.easeOut(duration: 0.15), value: hovered)
     }
 }
 
 extension View {
-    fileprivate func highlightsHover(in shape: AnyShape?) -> some View { modifier(HoverHighlight(shape: shape)) }
+    func highlightsHover(in shape: AnyShape) -> some View { modifier(HoverHighlight(shape: shape)) }
 }
 
 /// Round glass button with a symbol.
@@ -96,7 +107,7 @@ struct GlassButton: View {
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        // Glass in a group ignores the opacity of the button style, so it is dimmed here.
+        // Glass in a group ignores the opacity around it, so it is dimmed here.
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
@@ -184,7 +195,7 @@ struct Confirmation: View {
         HStack(spacing: 2) {
             Button { answer(true) } label: {
                 Text(title).fontWeight(.semibold).foregroundStyle(.white)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 12)
                     .frame(height: GlassSize.inner)
                     .background(Color(rgb: 0xD93848), in: .capsule)
             }

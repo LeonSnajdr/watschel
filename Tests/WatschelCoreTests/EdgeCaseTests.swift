@@ -63,6 +63,6 @@ import Testing
     @Test func namesInFilesAreShort() throws {
         let name = "a" + String(repeating: "\u{301}", count: 40_000)
         let json = #"{"id":"a","name":"\#(name)","slot":"head","cells":\#(Piece.builtIn[0].cells)}"#
-        #expect(try JSONDecoder().decode(Piece.self, from: Data(json.utf8)).name.unicodeScalars.count <= 30)
+        #expect(try JSONDecoder().decode(Piece.self, from: Data(json.utf8)).name.unicodeScalars.count <= 150)
     }
 }

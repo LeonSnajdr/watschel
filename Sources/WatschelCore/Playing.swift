@@ -151,7 +151,7 @@ extension World {
         if let progress = snowman!.lifting {
             lift(progress + dt / 0.7)
         } else if let builder = snowman!.builder {
-            guard let i = index(builder), ducks[i].body.platformID == platform.id, !ducks[i].stays
+            guard let i = index(builder), canBuild(i, platform)
             else { return crumble() }
             // Petted in between: carries on afterwards.
             if case .happy = ducks[i].state, ducks[i].timer > 0 { return }
@@ -185,11 +185,18 @@ extension World {
 
     /// Mama rolls the first ball, chicks the others from the opposite side.
     private mutating func chooseBuilder(_ platform: Platform) {
-        let helpers = ducks.indices.filter { ducks[$0].body.platformID == platform.id && !ducks[$0].stays }
+        let helpers = ducks.indices.filter { canBuild($0, platform) }
         let number = snowman!.balls.count
-        guard !helpers.isEmpty else { return snowman!.age < 6 ? () : crumble() }
-        // Chicks may still be on their way.
-        if helpers.count <= number, helpers.count < ducks.count, snowman!.age < 6 { return }
+        // Small chicks need a while from the other end of the screen.
+        let isSomebodyComing = ducks.contains { duck in
+            switch duck.state {
+            case .walk, .hop, .fall: !duck.stays && !helpers.contains { ducks[$0].id == duck.id }
+            default: false
+            }
+        }
+        let canWait = snowman!.age < (isSomebodyComing ? 30 : 6)
+        guard !helpers.isEmpty else { return canWait ? () : crumble() }
+        if helpers.count <= number, helpers.count < ducks.count, canWait { return }
         let i = helpers[number % helpers.count]
         let middle = snowman!.body.x
         let left = middle - platform.minX
@@ -202,6 +209,11 @@ extension World {
         snowman!.start = (onLeft ? -1 : 1) * min(room, 180 * scale)
         snowman!.builder = ducks[i].id
         snowman!.age = 0
+    }
+
+    /// The same window can have several edges, if another one is in front of it.
+    private func canBuild(_ i: Int, _ platform: Platform) -> Bool {
+        ducks[i].body.platformID == platform.id && platform.contains(ducks[i].body.x) && !ducks[i].stays
     }
 
     private func halfWidth(_ i: Int) -> CGFloat { (ducks[i].kind == .mama ? 26 : 15) * scale }

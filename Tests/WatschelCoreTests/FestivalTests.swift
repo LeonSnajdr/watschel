@@ -284,6 +284,28 @@ extension World {
         #expect(events.contains { if case .puff = $0 { true } else { false } })
     }
 
+    /// Mama has to stay, so the only chick builds and needs a while to arrive.
+    @Test(arguments: [false, true]) func builderComesFromFarAway(fromSameWindow: Bool) {
+        let left = Platform(id: 5, minX: 24, maxX: 400, y: 400, originX: 0)
+        let right = Platform(id: 5, minX: 600, maxX: 1416, y: 400, originX: 0)
+        let edges = fromSameWindow ? [left, right] + floor : floor + [right]
+        var world = family(1, on: edges)
+        world.scale = 0.5
+        world.hasSnow = true
+        func put(_ i: Int, _ x: CGFloat, _ y: CGFloat) {
+            world.hold(world.ducks[i].id, x: x, y: y)
+            world.drop(world.ducks[i].id)
+        }
+        put(0, 1300, 410)
+        world.run(3, edges)
+        world.setStays(world.ducks[0].id, true)
+        put(1, 50, fromSameWindow ? 410 : 80)
+        world.run(0.5, edges)
+        world.buildSnowman()
+        world.run(70, edges)
+        #expect(world.snowman?.isFinished == true)
+    }
+
     @Test func carriedBuilderDoesNotLeaveABall() {
         var world = family()
         world.hasSnow = true

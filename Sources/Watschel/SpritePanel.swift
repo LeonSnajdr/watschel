@@ -156,7 +156,7 @@ final class DuckView: NSView {
         let model = model
         let item = NSMenuItem(title: "Größe aller Enten", action: nil, keyEquivalent: "")
         let sizes = NSMenu()
-        for (title, size) in [("Klein", 0.7), ("Normal", 1), ("Groß", 1.5), ("Riesig", 2)] {
+        for (title, size) in [("Winzig", 0.5), ("Klein", 0.7), ("Normal", 1), ("Groß", 1.5), ("Riesig", 2)] {
             sizes.addItem(ActionItem(title, isOn: abs(model.size - size) < 0.05) { model.size = size })
         }
         item.submenu = sizes

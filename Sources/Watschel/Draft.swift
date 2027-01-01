@@ -30,6 +30,20 @@ struct Draft: Codable {
         cells = original
     }
 
+    /// Version 1.0 saved no name for new pieces.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        duck = try values.decode(Int.self, forKey: .duck)
+        slot = try values.decode(Piece.Slot.self, forKey: .slot)
+        id = try values.decodeIfPresent(String.self, forKey: .id)
+        let name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
+        self.name = name
+        originalName = try values.decodeIfPresent(String.self, forKey: .originalName) ?? name
+        original = try values.decode([Int].self, forKey: .original)
+        cells = try values.decode([Int].self, forKey: .cells)
+        color = try values.decode(Int.self, forKey: .color)
+    }
+
     /// For drafts that come from the disk.
     var isValid: Bool { cells.count == Piece.empty.count && (0...AppModel.maxChicks).contains(duck) }
     var isEmpty: Bool { cells == Piece.empty }

@@ -28,7 +28,10 @@ public struct Piece: Codable, Hashable, Identifiable, Sendable {
     public static let empty = [Int](repeating: clear, count: columns.count * rows.count)
 
     /// Names have to fit below a tile.
-    public static func shortened(_ name: String) -> String { String(name.unicodeScalars.prefix(30)) }
+    public static func shortened(_ name: String) -> String {
+        // One character can have any number of scalars.
+        String(String(name.unicodeScalars.prefix(150)).prefix(30))
+    }
 
     public static func index(column: Int, row: Int) -> Int? {
         guard columns.contains(column), rows.contains(row) else { return nil }

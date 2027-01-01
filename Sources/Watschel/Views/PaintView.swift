@@ -76,11 +76,14 @@ struct Easel: View {
     let duck: CGImage
     let kind: Kind
     @Binding var draft: Draft
+    /// Called when a stroke starts.
+    let began: () -> Void
     /// Last cell of the current stroke.
     @State private var last: (column: Int, row: Int)?
     /// Where the current stroke started.
     @State private var start: CGPoint?
-    @State private var strokeIsSaved = false
+    /// Number of undo steps once the current stroke is one of them.
+    @State private var savedSteps: Int?
 
     private let cell: CGFloat = 21
     /// Top left corner of the head.
@@ -107,7 +110,8 @@ struct Easel: View {
                     // An interrupted stroke never ends, so a new one is recognised by its start.
                     if start != $0.startLocation {
                         last = nil
-                        strokeIsSaved = false
+                        savedSteps = nil
+                        began()
                     }
                     start = $0.startLocation
                     paint(at: $0.location)
@@ -133,9 +137,9 @@ struct Easel: View {
         let before = draft.cells
         for i in stroke { draft.cells[i] = draft.erases ? Piece.clear : draft.color }
         guard draft.cells != before else { return }
-        // One undo step per stroke, and only if it changes something.
-        if !strokeIsSaved { draft.remember(before) }
-        strokeIsSaved = true
+        // One undo step per stroke, and only if it changes something. Undoing in the middle starts another one.
+        if savedSteps != draft.history.count { draft.remember(before) }
+        savedSteps = draft.history.count
         self.draft = draft
     }
 }

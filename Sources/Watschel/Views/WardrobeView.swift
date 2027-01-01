@@ -23,6 +23,8 @@ struct WardrobeView: View {
     @State private var missesName = false
     /// The keyboard belongs to the name field.
     @FocusState private var isNaming: Bool
+    /// Return in the name field also finishes, because only the name was missing.
+    @State private var finishesWithName = false
     @Namespace private var glass
 
     private static let cardWidth: CGFloat = 320
@@ -56,7 +58,7 @@ struct WardrobeView: View {
             .padding(.trailing, 16)
         }
         .frame(width: 740, height: 520)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background { Color(nsColor: .windowBackgroundColor).onTapGesture { isNaming = false } }
         .coordinateSpace(.named("wardrobe"))
         .overlay { dragged }
         .task(id: joy) {
@@ -71,10 +73,17 @@ struct WardrobeView: View {
         }
         .onChange(of: draft?.cells) {
             asks = false
-            // Painting does not take the keyboard away from the field by itself.
             isNaming = false
         }
-        .onChange(of: draft?.name) { missesName = false }
+        .onChange(of: draft?.name) {
+            asks = false
+            if draft?.name.isEmpty == false { missesName = false }
+        }
+        // Nothing but another text field takes the keyboard away from the field by itself.
+        .onChange(of: draft?.color) { isNaming = false }
+        .onChange(of: draft?.erases) { isNaming = false }
+        .onChange(of: asks) { if asks { isNaming = false } }
+        .onChange(of: isNaming) { if isNaming { asks = false } else { finishesWithName = false } }
         .onChange(of: model.wardrobeRequests) {
             // Anything already painted stays.
             if draft?.isChanged == false { model.draft = nil }
@@ -261,13 +270,15 @@ struct WardrobeView: View {
                     .overlay {
                         RoundedRectangle(cornerRadius: 18).strokeBorder(Color.duckGreen, lineWidth: selected ? 3 : 0)
                     }
+                    .highlightsHover(in: AnyShape(.rect(cornerRadius: 18)))
                 Text(title)
                     .font(.system(size: 11.5))
                     .foregroundStyle(selected ? .primary : .secondary)
                     .lineLimit(1)
             }
+            .contentShape(.rect)
         }
-        .buttonStyle(SoftButtonStyle(shape: AnyShape(.rect(cornerRadius: 18))))
+        .buttonStyle(SoftButtonStyle(shape: nil))
         .simultaneousGesture(
             DragGesture(minimumDistance: 6, coordinateSpace: .named("wardrobe"))
                 .updating($drag) { value, drag, _ in drag = Drag(choice: choice, place: value.location) }
@@ -350,7 +361,8 @@ struct WardrobeView: View {
 
     private func easel(_ draft: Draft) -> some View {
         Easel(
-            duck: SpriteImages.duck(model.kind(draft.duck), .stand), kind: model.kind(draft.duck), draft: binding(draft))
+            duck: SpriteImages.duck(model.kind(draft.duck), .stand), kind: model.kind(draft.duck), draft: binding(draft),
+            began: { isNaming = false })
             .overlay(alignment: .bottom) { nameField(draft).padding(.bottom, 12) }
     }
 
@@ -363,7 +375,7 @@ struct WardrobeView: View {
             .font(.system(size: 14, weight: .semibold))
             .multilineTextAlignment(.center)
             .focused($isNaming)
-            .onSubmit { isNaming = false }
+            .onSubmit { if finishesWithName, model.draft?.hasName == true { finish() } else { isNaming = false } }
             .onExitCommand { isNaming = false }
             .padding(.horizontal, 16)
             .frame(width: 184, height: GlassSize.height)
@@ -388,12 +400,17 @@ struct WardrobeView: View {
     private func finish() {
         guard let draft = model.draft, !draft.isEmpty else { return }
         guard draft.hasName else {
+            // Spaces would hide the question.
+            model.draft?.name = ""
             missesName = true
+            finishesWithName = true
             isNaming = true
+            AccessibilityNotification.Announcement("Wie heißt dein Teil?").post()
             return
         }
         let piece = Piece(
-            id: draft.id ?? UUID().uuidString, name: draft.name.trimmingCharacters(in: .whitespaces), slot: draft.slot, cells: draft.cells)
+            id: draft.id ?? UUID().uuidString, name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            slot: draft.slot, cells: draft.cells)
         // Other windows may have asked for another duck or removed this one meanwhile.
         let duck = min(draft.duck, model.chicks)
         model.dressed = duck
