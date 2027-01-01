@@ -1,3 +1,6 @@
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
 import Foundation
 
 /// One on-screen window. Coordinates are Cocoa style: origin bottom left, y grows upwards.
