@@ -49,8 +49,8 @@ Tests/WatschelCoreTests/
 ## Milestones
 
 1. Core + tests. Done.
-2. App layer, sounds, icon, build script, CI. Written, not yet compiled on macOS.
-3. Compile on CI, manual test on a Mac, install rehearsal on the target macOS 27.
+2. App layer, sounds, icon, build script, CI. Done; walking, riding, petting, dragging, feeding, menus checked with screenshots on a macOS 26 runner.
+3. Manual test on a Mac, install rehearsal on the target macOS 27.
 4. Sparkle, release workflow, DMG.
 
 ## Not in 1.0
