@@ -1,11 +1,16 @@
 import Foundation
 
+extension Calendar {
+    /// Birthdays and seasons follow it, whatever calendar the Mac shows.
+    public static var gregorian: Calendar { Calendar(identifier: .gregorian) }
+}
+
 /// A reason to celebrate.
 public enum Occasion: String, Codable, CaseIterable, Sendable {
     case birthday, anniversary, newYear
 
     /// What is celebrated right now. Days of the user come first, New Year's Eve lasts until 1:00.
-    public init?(at date: Date, days: [SpecialDay], calendar: Calendar = .current) {
+    public init?(at date: Date, days: [SpecialDay], calendar: Calendar = .gregorian) {
         let evening = calendar.dateComponents([.month, .day], from: date - 3600)
         if let day = days.first(where: { $0.isOn(date, calendar: calendar) }) {
             self = day.occasion

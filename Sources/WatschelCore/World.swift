@@ -76,7 +76,14 @@ public struct World: Sendable {
     /// Cake or flowers for the occasion.
     public internal(set) var treat: Treat?
     /// Whether there is snow to play with.
-    public var hasSnow = false { didSet { if !hasSnow { (snowman, snowballs, wantsSnowman) = (nil, [], false) } } }
+    public var hasSnow = false {
+        didSet {
+            guard !hasSnow else { return }
+            if snowman != nil { crumble() }
+            snowballs = []
+            wantsSnowman = false
+        }
+    }
     public internal(set) var snowman: Snowman?
     public internal(set) var snowballs: [Snowball] = []
     var wantsSnowman = false
@@ -94,7 +101,7 @@ public struct World: Sendable {
             }
     }
     /// 1 is the normal size.
-    public var scale: CGFloat = 1
+    public var scale: CGFloat = 1 { didSet { snowman?.resize(by: scale / oldValue) } }
 
     var platforms: [Platform] = []
     var random: SeededRandom

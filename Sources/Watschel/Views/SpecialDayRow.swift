@@ -6,7 +6,7 @@ struct SpecialDayRow: View {
     @Binding var day: SpecialDay
     let remove: () -> Void
 
-    private static let months = Calendar(identifier: .gregorian).monthNames
+    private static let months = Calendar.gregorian.monthNames
 
     var body: some View {
         HStack(spacing: 6) {
@@ -62,7 +62,7 @@ struct AddRow: View {
 
 extension SpecialDay {
     static func today(_ occasion: Occasion) -> SpecialDay {
-        let now = Calendar(identifier: .gregorian).dateComponents([.month, .day], from: Clock.now)
+        let now = Calendar.gregorian.dateComponents([.month, .day], from: Clock.now)
         return SpecialDay(occasion: occasion, month: now.month ?? 1, day: now.day ?? 1)
     }
 }

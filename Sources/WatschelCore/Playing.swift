@@ -23,6 +23,8 @@ public struct Snowman: Identifiable, Sendable {
         public internal(set) var radius = 1
         /// Height above the ground.
         public internal(set) var lift: CGFloat = 0
+        /// Part of the snowman, no longer rolled or lifted.
+        var isPlaced = false
     }
 
     /// In sprite pixels, from the bottom up.
@@ -33,7 +35,7 @@ public struct Snowman: Identifiable, Sendable {
     public let id: Int
     public internal(set) var body: Body
     public internal(set) var balls: [Ball] = []
-    public var isFinished: Bool { balls.count == Self.radii.count && builder == nil && lifting == nil }
+    public var isFinished: Bool { balls.count { $0.isPlaced } == Self.radii.count }
 
     /// The duck that rolls the next ball.
     var builder: Int?
@@ -43,6 +45,14 @@ public struct Snowman: Identifiable, Sendable {
     var lifting: CGFloat?
     /// Seconds since the last ball, or since it is finished.
     var age: CGFloat = 0
+
+    mutating func resize(by factor: CGFloat) {
+        start *= factor
+        for i in balls.indices {
+            balls[i].offset *= factor
+            balls[i].lift *= factor
+        }
+    }
 }
 
 public struct Snowball: Identifiable, Sendable {
@@ -97,7 +107,7 @@ extension World {
 
     /// Whether there is any place wide enough.
     public var canBuildSnowman: Bool {
-        hasSnow && !sleeping && snowman?.isFinished != false
+        hasSnow && !sleeping && snowman?.isFinished != false && ducks.contains { !$0.stays }
             && platforms.contains { $0.width >= Self.roomForSnowman * scale }
     }
 
@@ -108,7 +118,7 @@ extension World {
     }
 
     /// The finished one melts after a while, an unfinished one falls apart when somebody disturbs the ducks.
-    private mutating func crumble() {
+    mutating func crumble() {
         if let snowman { events.append(.puff(CGPoint(x: snowman.body.x, y: snowman.body.y + 15 * scale))) }
         if let builder = snowman?.builder, let i = index(builder), case .push = ducks[i].state { set(i, .rest, 1) }
         snowman = nil
@@ -135,21 +145,17 @@ extension World {
         if let progress = snowman!.lifting {
             lift(progress + dt / 0.7)
         } else if let builder = snowman!.builder {
-            guard let i = index(builder), ducks[i].body.platformID == platform.id else { return crumble() }
+            guard let i = index(builder), ducks[i].body.platformID == platform.id, !ducks[i].stays
+            else { return crumble() }
             // Petted in between: carries on afterwards.
             if case .happy = ducks[i].state, ducks[i].timer > 0 { return }
-            snowman!.balls.count > finishedBalls ? push(i, dt, platform) : goToStart(i, platform)
+            snowman!.balls.last?.isPlaced == false ? push(i, dt, platform) : goToStart(i, platform)
         } else {
             chooseBuilder(platform)
         }
     }
 
     private var pixel: CGFloat { 3 * scale }
-
-    /// Balls that already are in their place.
-    private var finishedBalls: Int {
-        snowman?.balls.prefix { $0.offset == 0 }.count ?? 0
-    }
 
     private mutating func startSnowman() {
         guard !sleeping, mood != .cuddly, bread.isEmpty, let mama = ducks.first, case .rest = mama.state else { return }
@@ -175,7 +181,7 @@ extension World {
     private mutating func chooseBuilder(_ platform: Platform) {
         let helpers = ducks.indices.filter { ducks[$0].body.platformID == platform.id && !ducks[$0].stays }
         let number = snowman!.balls.count
-        guard !helpers.isEmpty else { return }
+        guard !helpers.isEmpty else { return snowman!.age < 6 ? () : crumble() }
         // Chicks may still be on their way.
         if helpers.count <= number, helpers.count < ducks.count, snowman!.age < 6 { return }
         let i = helpers[number % helpers.count]
@@ -185,6 +191,8 @@ extension World {
         let mamaIsLeft = ducks[0].body.x <= middle
         let onLeft = number == 0 ? mamaIsLeft : !mamaIsLeft
         let room = (onLeft ? left : right) - halfWidth(i)
+        // Another window may be in the way by now.
+        guard room > 60 * scale else { return crumble() }
         snowman!.start = (onLeft ? -1 : 1) * min(room, 180 * scale)
         snowman!.builder = ducks[i].id
         snowman!.age = 0
@@ -228,7 +236,7 @@ extension World {
         set(i, .walk(to: ducks[i].body.x + side * (30 + 24 * CGFloat(number)) * scale, hurry: false), 0)
         snowman!.builder = nil
         snowman!.age = 0
-        if number > 0 { snowman!.lifting = 0 }
+        if number > 0 { snowman!.lifting = 0 } else { snowman!.balls[0].isPlaced = true }
     }
 
     /// Puts the last ball on top.
@@ -240,11 +248,12 @@ extension World {
         snowman!.balls[number].lift = CGFloat(Snowman.lift(number)) * pixel * t + 60 * scale * t * (1 - t)
         snowman!.lifting = t < 1 ? t : nil
         guard t >= 1 else { return }
+        snowman!.balls[number].isPlaced = true
         snowman!.age = 0
         if snowman!.isFinished {
             snowmanPause = .random(in: 5400...9000, using: &random)
             for i in ducks.indices where ducks[i].body.platformID == snowman!.body.platformID { cheer(i, 3) }
-            events.append(.quack(.mama))
+            events.append(.chatter(.mama))
         }
     }
 

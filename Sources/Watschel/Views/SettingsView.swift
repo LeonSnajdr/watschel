@@ -73,8 +73,8 @@ struct SettingsView: View {
                         ToggleRow(
                             title: "Besondere Tage feiern", detail: "Auch Silvester", isOn: $model.celebrates.animation())
                         if model.celebrates {
-                            ForEach($model.specialDays) { $day in
-                                SpecialDayRow(day: $day) {
+                            ForEach(model.specialDays) { day in
+                                SpecialDayRow(day: binding(day)) {
                                     withAnimation { model.specialDays.removeAll { $0.id == day.id } }
                                 }
                             }
@@ -113,5 +113,14 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginStatus()
         }
+    }
+
+    /// Stays valid while a removed row fades out.
+    private func binding(_ day: SpecialDay) -> Binding<SpecialDay> {
+        Binding(
+            get: { model.specialDays.first { $0.id == day.id } ?? day },
+            set: { new in
+                if let i = model.specialDays.firstIndex(where: { $0.id == day.id }) { model.specialDays[i] = new }
+            })
     }
 }

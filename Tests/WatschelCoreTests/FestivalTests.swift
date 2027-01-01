@@ -138,6 +138,22 @@ extension World {
         #expect(!world.ducks[3].onBack)
     }
 
+    @Test func onlyOneOnTheBack() {
+        var world = family(3)
+        world.mood = .cuddly
+        world.run(60)
+        world.setChicks(5)
+        world.run(60)
+        #expect(world.ducks.map(\.onBack) == [false, false, false, false, false, true])
+    }
+
+    @Test func fiveChicksAtTheEnd() {
+        var world = family(5, x: 30)
+        world.mood = .cuddly
+        world.run(90)
+        #expect(world.ducks[5].onBack)
+    }
+
     @Test func yawnsWhenTired() {
         var world = family()
         var yawned = Set<Int>()
@@ -290,6 +306,58 @@ extension World {
         #expect(world.snowballs.isEmpty)
     }
 
+    @Test func coveredEdgeStopsBuilding() {
+        var world = family()
+        world.hasSnow = true
+        world.buildSnowman()
+        while world.snowman?.balls.first?.isPlaced != true { world.run(0.1) }
+        let middle = world.snowman!.body.x
+        let narrow = [Platform(id: -1, minX: middle - 1, maxX: middle + 1, y: 70, originX: 0)]
+        var most = 0
+        world.run(20, narrow) { most = max(most, $0.snowman?.balls.count ?? 0) }
+        #expect(most <= 3)
+        #expect(world.snowman == nil)
+    }
+
+    @Test func snowEndsWhileBuilding() {
+        var world = family(0)
+        world.hasSnow = true
+        world.buildSnowman()
+        while world.ducks[0].state.isPush == false { world.run(0.1) }
+        world.hasSnow = false
+        world.sleeping = true
+        world.run(10)
+        #expect(world.isCalm)
+    }
+
+    @Test func nobodyHasToBuild() {
+        var world = family()
+        world.hasSnow = true
+        world.buildSnowman()
+        while !world.ducks.contains(where: \.state.isPush) { world.run(0.1) }
+        for duck in world.ducks { world.setStays(duck.id, true) }
+        world.run(1)
+        #expect(world.snowman == nil)
+        #expect(!world.canBuildSnowman)
+    }
+
+    @Test func growsWithTheDucks() {
+        var world = family()
+        world.hasSnow = true
+        world.buildSnowman()
+        while (world.snowman?.balls.count { $0.isPlaced } ?? 0) < 2 { world.run(0.1) }
+        #expect(world.snowman!.balls[1].lift == 30)
+        world.scale = 1.5
+        #expect(world.snowman!.balls[1].lift == 45)
+    }
+
+    @Test func fullSnowNeedsNoDrawing() {
+        var snow = snowy()
+        let version = snow.version
+        for _ in 0..<100 { _ = snow.fall(1, on: [window], rate: 1) }
+        #expect(snow.version == version)
+    }
+
     @Test func snowmanPicture() {
         #expect(Sprites.snowman.allSatisfy { $0.count == 17 })
         #expect(Sprites.snowman.count == 28)
@@ -349,5 +417,6 @@ extension World {
 }
 
 extension Duck.State {
+    fileprivate var isPush: Bool { if case .push = self { true } else { false } }
     fileprivate var isHop: Bool { if case .hop = self { true } else { false } }
 }

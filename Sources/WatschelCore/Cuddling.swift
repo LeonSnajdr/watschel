@@ -12,14 +12,14 @@ extension World {
     mutating func cuddle(_ i: Int, _ platform: Platform, with target: Platform) -> Bool {
         let mama = ducks[0]
         let x = ducks[i].body.x
-        let climbs = i >= 2 && i == ducks.count - 1
+        let climbs = climbs(i)
         if target == platform, climbs, isCarrying, abs(x - mama.body.x) < 110 * scale {
             hop(i, to: target, x: backX)
             ducks[i].onBack = true
             return true
         }
 
-        let place = cuddlePlace(i, on: target)
+        let place = climbs ? min(max(backX, target.minX), target.maxX) : cuddlePlace(i, on: target)
         if target != platform {
             guard ducks[i].timer <= 0 else { return false }
             hop(i, to: target, x: place)
@@ -34,6 +34,9 @@ extension World {
         ducks[i].state = .walk(to: place, hurry: distance > 150 * scale)
         return true
     }
+
+    /// There is only room for the last one.
+    private func climbs(_ i: Int) -> Bool { i >= 2 && i == ducks.count - 1 }
 
     /// Left and right of mama in turns, all on one side if there is no room on the other.
     private func cuddlePlace(_ i: Int, on platform: Platform) -> CGFloat {
@@ -64,7 +67,7 @@ extension World {
 
     /// Keeps a chick on mama's back. Returns false when it has to get off.
     mutating func sitOnMama(_ i: Int, _ platform: Platform) -> Bool {
-        let stays = i > 0 && isCarrying && ducks[0].body.platformID == platform.id
+        let stays = climbs(i) && isCarrying && ducks[0].body.platformID == platform.id
         if stays {
             ducks[i].body.land(on: platform, x: backX)
             ducks[i].facesLeft = ducks[0].facesLeft

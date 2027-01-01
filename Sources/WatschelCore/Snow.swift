@@ -56,8 +56,10 @@ public struct Snow: Sendable {
                     slides.append(
                         CGPoint(x: ground.frame.minX + CGFloat(highest) * Self.column, y: ground.frame.maxY))
                 }
-                cover.heights = cover.heights.map { $0 < Self.step ? 0 : $0 * 0.75 }
-                version += 1
+                if cover.heights.contains(where: { $0 > 0 }) {
+                    cover.heights = cover.heights.map { $0 < Self.step ? 0 : $0 * 0.75 }
+                    version += 1
+                }
             }
             if cover.heights.count != count {
                 cover.heights = (0..<count).map { $0 < cover.heights.count ? cover.heights[$0] : 0 }
@@ -65,11 +67,14 @@ public struct Snow: Sendable {
             }
             cover.frame = ground.frame
             if growth > 0 {
-                cover.heights = cover.heights.enumerated().map { i, height in
+                let heights = cover.heights.enumerated().map { i, height in
                     // Never lower than now, for example at a new end of a narrower window.
                     max(height, min(height + growth, Self.limit(i, of: count)))
                 }
-                version += 1
+                if heights != cover.heights {
+                    cover.heights = heights
+                    version += 1
+                }
             }
             covers[ground.id] = cover
         }

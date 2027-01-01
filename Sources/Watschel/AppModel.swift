@@ -315,7 +315,7 @@ final class AppModel {
     /// `open Watschel.app --args -month 7` shows another season.
     private static func currentMonth() -> Int {
         let forced = UserDefaults.standard.integer(forKey: "month")
-        return (1...12).contains(forced) ? forced : Calendar.current.component(.month, from: Clock.now)
+        return (1...12).contains(forced) ? forced : Calendar.gregorian.component(.month, from: Clock.now)
     }
 
     /// The same image as long as nothing changes, so panels only redraw when they have to.
@@ -418,7 +418,7 @@ final class AppModel {
         if world.hasSnow {
             snow.update(
                 now - lastTick, windows: windows, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) },
-                inset: inset, world: world, rate: weather)
+                inset: inset, world: world, rate: showsWeather ? weather : 0)
         } else {
             snow.clear()
         }

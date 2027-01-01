@@ -80,7 +80,7 @@ struct Sprite: View {
 
 /// The duck family in its landscape, on top of every window.
 struct HeaderScene: View {
-    var season = Season(month: Calendar.current.component(.month, from: .now))
+    var season = Season(month: Calendar.gregorian.component(.month, from: Clock.now))
     var chicks: Int
     /// Clothes of mama (0) and the chicks.
     var wearing: (Int) -> [Piece] = { _ in [] }
