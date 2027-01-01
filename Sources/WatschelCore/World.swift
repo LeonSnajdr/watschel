@@ -49,7 +49,15 @@ public enum Event: Equatable, Sendable {
 public struct World: Sendable {
     public private(set) var ducks: [Duck] = []
     public private(set) var bread: [Bread] = []
-    public var sleeping = false
+    public var sleeping = false {
+        didSet {
+            guard !sleeping else { return }
+            // Also ends single naps.
+            for i in ducks.indices {
+                if case .sleep = ducks[i].state { set(i, .rest, 0) }
+            }
+        }
+    }
     /// 1 is the normal size.
     public var scale: CGFloat = 1
 
@@ -121,7 +129,7 @@ public struct World: Sendable {
     /// Drops bread around one duck, by default mama.
     public mutating func feed(_ id: Int? = nil, pieces: Int = 3) {
         guard let duck = id.flatMap(index).map({ ducks[$0] }) ?? ducks.first else { return }
-        wakeUp()
+        sleeping = false
         let platform = platforms.first { $0.id == duck.body.platformID && $0.contains(duck.body.x) }
         for _ in 0..<pieces where bread.count < Self.maxBread {
             var x = duck.body.x + .random(in: -120...120, using: &random) * scale
@@ -132,7 +140,7 @@ public struct World: Sendable {
 
     /// Mama hops to the middle of a screen floor and the chicks follow.
     public mutating func call(toFloor id: Int) {
-        wakeUp()
+        sleeping = false
         guard !ducks.isEmpty, let floor = platforms.first(where: { $0.id == id }) else { return }
         for i in ducks.indices { ducks[i].stays = false }
         if case .held = ducks[0].state { return }
@@ -185,7 +193,7 @@ public struct World: Sendable {
         if eatOrChaseBread(i, platform) { return step(i, dt, platform) }
         if i > 0, followMama(i, platform) { return step(i, dt, platform) }
         if sleeping {
-            ducks[i].state = .sleep
+            set(i, .sleep, 0)
             return
         }
         if case .walk = ducks[i].state { return step(i, dt, platform) }
@@ -304,13 +312,6 @@ public struct World: Sendable {
     }
 
     // MARK: Helpers
-
-    private mutating func wakeUp() {
-        sleeping = false
-        for i in ducks.indices {
-            if case .sleep = ducks[i].state { set(i, .rest, 0) }
-        }
-    }
 
     private mutating func set(_ i: Int, _ state: Duck.State, _ timer: CGFloat) {
         ducks[i].state = state

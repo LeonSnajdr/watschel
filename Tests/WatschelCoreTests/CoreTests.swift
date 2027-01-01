@@ -52,6 +52,10 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         #expect(build([window(1, 0, 70, 1440, 800), window(2, 100, 100, 500, 300)]).count == 1)
     }
 
+    @Test func frontWindowJustAboveLeavesNoRoom() {
+        #expect(build([window(1, 100, 410, 800, 200), window(2, 100, 100, 800, 300)]).allSatisfy { $0.id != 2 })
+    }
+
     /// Used to double the work with every window.
     @Test func manyOverlappingWindows() {
         let windows = (0..<40).map { window($0, CGFloat($0) * 5, 100 + CGFloat($0), 600, 300) }
@@ -160,6 +164,21 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         world.nap(world.ducks[0].id)
         world.feed()
         #expect(world.run(15, build([])).contains(.munch))
+    }
+
+    @Test func wakesRightAfterFallingAsleep() {
+        var world = family(on: build([]))
+        world.sleeping = true
+        world.run(0.1, build([]))
+        world.sleeping = false
+        world.run(0.1, build([]))
+        #expect(world.ducks[0].pose != .sleep)
+    }
+
+    @Test func atMostSixPiecesOfBread() {
+        var world = family(on: build([]))
+        for _ in 0..<5 { world.feed() }
+        #expect(world.bread.count == 6)
     }
 
     @Test func breadFallsFast() {

@@ -24,11 +24,13 @@ final class SpritePanel: NSPanel {
             view = NSView()
             ignoresMouseEvents = true
         }
+        let root = CALayer()
+        view.layer = root
         view.wantsLayer = true
         contentView = view
         for layer in [sprite, effect] {
             layer.magnificationFilter = .nearest
-            view.layer?.addSublayer(layer)
+            root.addSublayer(layer)
         }
     }
 
@@ -48,7 +50,7 @@ final class SpritePanel: NSPanel {
         }
 
         let height = size.height + (effectImage == nil ? 0 : effectSize.height + 2)
-        let frame = CGRect(x: (feet.x - size.width / 2).rounded(), y: feet.y.rounded(), width: size.width, height: height)
+        let frame = CGRect(x: (feet.x - size.width / 2).rounded(), y: feet.y.rounded(), width: size.width.rounded(.up), height: height.rounded(.up))
         if frame != self.frame { setFrame(frame, display: true) }
         if !isVisible { orderFrontRegardless() }
     }
@@ -92,6 +94,8 @@ private final class DuckView: NSView {
     override func mouseEntered(with event: NSEvent) { model.pet(duck, quietly: true) }
 
     override func mouseDown(with event: NSEvent) {
+        // AppKit opens the context menu for control-click.
+        if event.modifierFlags.contains(.control) { return super.mouseDown(with: event) }
         guard let window else { return }
         let mouse = NSEvent.mouseLocation
         grip = CGPoint(x: mouse.x - window.frame.midX, y: mouse.y - window.frame.minY)

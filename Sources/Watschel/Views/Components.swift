@@ -41,7 +41,7 @@ struct HeaderScene: View {
 
     private func sprite(_ kind: Kind, pixel: CGFloat) -> some View {
         let image = SpriteImages.duck(kind, sleeping ? .sleep : .stand)
-        let scale = pixel * (0.8 + 0.2 * size)
+        let scale = SpriteImages.crisp(pixel * size)
         return Image(decorative: image, scale: 1)
             .interpolation(.none)
             .resizable()

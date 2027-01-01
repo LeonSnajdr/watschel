@@ -170,7 +170,11 @@ final class AppModel {
 
     private func play(_ event: Event) {
         guard quacks else { return }
-        if case .chatter = event, onlyQuackOnClick { return }
+        if case .chatter = event {
+            // Ducks nobody can see, for example behind a full-screen film, keep quiet.
+            let visible = panels.values.contains { $0.occlusionState.contains(.visible) }
+            if onlyQuackOnClick || !visible { return }
+        }
         sounds.play(event, volume: Float(volume))
     }
 
@@ -179,7 +183,7 @@ final class AppModel {
         for bread in world.bread {
             unused.remove(bread.id)
             let panel = panels[bread.id] ?? addPanel(SpritePanel(), id: bread.id)
-            panel.show(SpriteImages.bread, pixel: 2 * size, feet: CGPoint(x: bread.body.x, y: bread.body.y))
+            panel.show(SpriteImages.bread, pixel: SpriteImages.crisp(2 * size), feet: CGPoint(x: bread.body.x, y: bread.body.y))
         }
         for duck in world.ducks {
             unused.remove(duck.id)
@@ -191,7 +195,7 @@ final class AppModel {
                 default: nil
                 }
             panel.show(
-                SpriteImages.duck(duck.kind, duck.pose), pixel: (duck.kind == .mama ? 3 : 2.5) * size,
+                SpriteImages.duck(duck.kind, duck.pose), pixel: SpriteImages.crisp((duck.kind == .mama ? 3 : 2.5) * size),
                 feet: CGPoint(x: duck.body.x, y: duck.body.y), mirrored: duck.facesLeft, effect: effect)
         }
         for id in unused { panels.removeValue(forKey: id)?.close() }

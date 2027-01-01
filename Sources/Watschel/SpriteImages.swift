@@ -7,11 +7,20 @@ enum SpriteImages {
     static let heart = image(Sprites.heart, ["h": 0xEC5F78])
     static let snore = image(Sprites.snore, ["z": 0x8FA3C7])
 
+    /// Half points are whole pixels on Retina displays, so all sprite pixels get the same size.
+    static func crisp(_ pixel: CGFloat) -> CGFloat { (pixel * 2).rounded() / 2 }
+
     /// Silhouette with an eye, tinted by the menu bar.
     static let menuBarIcon: NSImage = {
-        let rows = Sprites.pixels(.mama, .stand)
+        let rows = Sprites.pixels(.mama, .sit)
         let colors = Dictionary(uniqueKeysWithValues: "wsobdc".map { ($0, 0x000000) })
-        let icon = NSImage(cgImage: image(rows, colors), size: NSSize(width: 20, height: 17))
+        let silhouette = image(rows, colors)
+        let icon = NSImage(size: NSSize(width: 20, height: 15), flipped: false) { rect in
+            let context = NSGraphicsContext.current?.cgContext
+            context?.interpolationQuality = .none
+            context?.draw(silhouette, in: rect)
+            return true
+        }
         icon.isTemplate = true
         icon.accessibilityDescription = "Watschel"
         return icon
