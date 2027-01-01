@@ -1,0 +1,259 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Watschel</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,"Segoe UI",sans-serif;color:var(--foreground)}
+section{margin:0 0 34px}h2{font-size:17px;margin:0 0 4px;font-weight:600}section>p{font-size:14px;line-height:1.5;margin:0 0 12px;color:var(--muted-foreground)}
+.top{display:flex;gap:8px;align-items:center;margin-bottom:22px;font-size:14px}
+.top button{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--foreground);cursor:pointer}
+.top button[aria-pressed=true]{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+button:focus-visible,input:focus-visible{outline:2px solid #3f86e0;outline-offset:2px}
+.sc{--t:#22261f;--t2:#5c6457;--gl:rgba(255,255,255,.66);--ti:rgba(255,255,255,.62);--ln:rgba(40,50,35,.13);--win:#fbfaf6;--side:rgba(232,238,226,.9);--card:#fff;--off:#cdd1c8;--on:#3f8f55;--hi:rgba(63,143,85,.14);
+ position:relative;border-radius:14px;overflow:hidden;color:var(--t);font-size:13px;background:linear-gradient(#a9d5e8,#d5e6dc 45%,#a9c995)}
+.dark .sc{--t:#f1f3ec;--t2:#a9b3a6;--gl:rgba(38,44,48,.72);--ti:rgba(255,255,255,.1);--ln:rgba(255,255,255,.12);--win:#23282a;--side:#2c3331;--card:#2e3436;--off:#59615e;--on:#3f9a5a;--hi:rgba(87,176,112,.22);background:linear-gradient(#1a2340,#35426a 50%,#2b4a48)}
+.mb{height:26px;display:flex;align-items:center;gap:16px;padding:0 14px;font-size:12px;background:var(--gl)}.mb b{font-weight:700}.mb .r{margin-left:auto;display:flex;gap:12px;align-items:center}
+.ic{display:grid;place-items:center;width:30px;height:20px;border-radius:6px;background:var(--ti)}
+.gl{background:var(--gl);backdrop-filter:blur(26px) saturate(1.6);border:1px solid rgba(255,255,255,.35);box-shadow:0 14px 36px rgba(20,30,20,.24)}.dark .gl{border-color:rgba(255,255,255,.14)}
+.pop{width:300px;max-width:calc(100% - 20px);border-radius:24px;padding:12px;margin:8px 12px 26px auto}
+.scene{display:block;width:100%;border-radius:15px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.tile{font:inherit;font-weight:500;color:var(--t);border:0;border-radius:15px;background:var(--ti);padding:11px 4px 9px;display:grid;justify-items:center;gap:6px;cursor:pointer}.tile:hover{background:var(--hi)}.tile[aria-pressed=true]{background:var(--on);color:#fff}
+.grp{background:var(--ti);border-radius:15px;padding:0 12px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px}.row+.row{border-top:1px solid var(--ln)}.row small{display:block;color:var(--t2);font-size:11.5px;margin-top:2px;line-height:1.35}
+.tg{flex:none;appearance:none;margin:0;width:38px;height:22px;border-radius:11px;background:var(--off);position:relative;cursor:pointer;transition:background .2s}.tg::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}.tg:checked{background:var(--on)}.tg:checked::after{left:18px}
+.st{display:flex;align-items:center;gap:4px;font-weight:600}.st span{width:20px;text-align:center;font-variant-numeric:tabular-nums}.st button{width:26px;height:26px;border-radius:50%;border:0;background:var(--hi);color:var(--t);font:600 15px/1 system-ui;cursor:pointer}
+.ft{display:flex;justify-content:space-between;padding:10px 4px 0}.ft button{font:inherit;border:0;background:none;color:var(--t2);cursor:pointer;padding:4px 6px;border-radius:7px}.ft button:hover{color:var(--t);background:var(--hi)}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px 14px}.pair section{margin:0}
+.ctx{width:216px;border-radius:15px;padding:6px}.ctx div{display:flex;justify-content:space-between;padding:6px 10px;border-radius:9px}.ctx .h{background:var(--on);color:#fff}.ctx hr{border:0;border-top:1px solid var(--ln);margin:5px 10px}.ctx .n{color:var(--t2);font-size:11.5px;font-weight:600}
+.win{background:var(--win);border-radius:18px;overflow:hidden;box-shadow:0 18px 46px rgba(20,30,20,.3)}
+.set{display:grid;grid-template-columns:168px 1fr;margin:26px;min-height:392px}.side{background:var(--side);padding:14px 10px}.li{display:flex;gap:7px;margin:0 0 16px 4px}.li i{width:11px;height:11px;border-radius:50%}
+.side button{display:flex;gap:9px;align-items:center;width:100%;border:0;background:none;color:var(--t);font:inherit;text-align:left;padding:8px 10px;border-radius:10px;cursor:pointer}.side button[aria-selected=true]{background:var(--on);color:#fff}
+.pane{padding:18px 20px}.pane h3{font-size:17px;margin:0 0 14px}.pane .grp{background:var(--card);border:1px solid var(--ln);margin-bottom:14px}
+.btn{font:inherit;font-weight:500;border:0;border-radius:99px;padding:8px 16px;background:var(--hi);color:var(--t);cursor:pointer;white-space:nowrap}.btn.p{background:var(--on);color:#fff}
+.dlg{width:min(310px,calc(100% - 24px));margin:24px auto;padding:20px;text-align:center}.dlg h3{margin:6px 0 4px;font-size:17px}.dlg p{margin:0 0 12px;color:var(--t2);line-height:1.45}.dlg ul{margin:0 0 16px;padding:11px 12px 11px 28px;text-align:left;background:var(--card);border:1px solid var(--ln);border-radius:13px;line-height:1.6}.dlg .b{display:grid;gap:8px}
+input[type=range]{accent-color:var(--on);width:130px}.fam{display:flex;align-items:end;justify-content:space-between}
+input[type=text]{font:inherit;color:var(--t);background:var(--hi);border:0;border-radius:8px;padding:6px 9px;width:120px}
+@keyframes bob{50%{transform:translateY(-2px)}}@keyframes wad{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg) translateY(-1.5px)}}.bob{animation:bob .7s ease-in-out infinite}.wad{animation-name:wad;transform-box:fill-box;transform-origin:50% 100%}.slow{animation-duration:2.6s}
+@media(prefers-reduced-motion:reduce){.bob{animation:none}}
+@media(max-width:560px){.set{grid-template-columns:1fr;margin:12px}.side{display:grid;grid-template-columns:1fr 1fr;gap:4px}.li{grid-column:1/-1;margin-bottom:6px}}
+.w{width:min(470px,calc(100% - 28px));margin:26px auto;border-radius:26px;position:relative}
+.w .grp{background:var(--card);border:1px solid var(--ln);border-radius:18px;padding:0 14px}.w .grp+.grp{margin-top:12px}.w .row{min-height:46px;padding:5px 0}
+.dots{position:absolute;left:18px;top:18px;display:flex;gap:7px;z-index:2}.dots i{width:12px;height:12px;border-radius:50%}
+.hero{display:block;width:100%}
+.pill{display:flex;gap:2px;width:max-content;max-width:calc(100% - 24px);margin:-27px auto 16px;position:relative;padding:5px;border-radius:99px;background:var(--win);box-shadow:0 6px 20px rgba(20,35,20,.2)}
+.pill button{font:inherit;font-weight:500;color:var(--t2);border:0;background:none;height:42px;min-width:44px;padding:0 12px;border-radius:99px;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}
+.pill button:hover{color:var(--t)}.pill [aria-selected=true]{background:var(--on);color:#fff!important}.pill button:not([aria-selected=true]) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.body{padding:0 18px 20px}.fix{min-height:172px}
+.cap{font-size:12px;font-weight:600;color:var(--t2);margin:18px 0 7px 14px}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 4px 0 14px;color:var(--t2);font-size:12px}
+.two{width:min(640px,calc(100% - 28px));display:grid;grid-template-columns:184px 1fr;padding:10px;gap:4px;min-height:372px}
+.sb{border-radius:18px;background:var(--side);padding:46px 9px 0;display:flex;flex-direction:column;gap:3px;overflow:hidden}
+.sb button{font:inherit;font-weight:500;color:var(--t);border:0;background:none;border-radius:13px;padding:7px;display:flex;gap:10px;align-items:center;text-align:left;cursor:pointer}.sb button:hover{background:var(--hi)}.sb [aria-selected=true]{background:var(--card);box-shadow:0 2px 8px rgba(20,35,20,.13)}
+.sb b{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff}.sb svg.d{margin-top:auto;width:100%}
+.pn{padding:16px 12px}.pn h3{margin:0 0 14px 4px;font-size:18px}
+.dark .sb [aria-selected=true]{background:#47514d}
+@media(max-width:560px){.two{grid-template-columns:1fr}.sb{display:grid;grid-template-columns:1fr 1fr;padding-bottom:9px}.sb svg.d{display:none}}
+
+.main{width:min(330px,calc(100% - 20px));margin:8px 12px 26px auto}
+.act button{font-size:12.5px;padding:0 10px;gap:5px}.act button[aria-pressed=true]{background:var(--on);color:#fff}.act button:active{background:var(--hi)}
+.main .ft{padding:10px 6px 0}.main .body,.card .body{padding-bottom:14px}
+.card{width:min(330px,calc(100% - 24px));text-align:center}.card h3{margin:18px 0 4px;font-size:17px}.card p{margin:0 0 14px;color:var(--t2);line-height:1.45}
+.card .grp{text-align:left;margin-bottom:14px}.card ul{margin:0;padding:11px 0 11px 18px;line-height:1.6}.card .b{display:grid;gap:8px}.card .btn{min-height:40px}
+.ctx{background:var(--win);border-radius:20px;border:0;backdrop-filter:none}.ctx div{border-radius:14px}
+.pair .sc{height:432px}.pair .card{margin:20px auto}
+
+.sv svg{display:block;width:100%;height:auto;border-radius:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px 14px}.grid h3{font-size:14px;margin:8px 0 2px}.grid p{margin:0;font-size:13px;color:var(--muted-foreground)}
+.sv svg text{font-family:-apple-system,system-ui,"Segoe UI",sans-serif}
+@keyframes zz{0%{opacity:0;transform:translateY(5px)}50%{opacity:1}100%{opacity:0;transform:translateY(-7px)}}.zz{animation:zz 3s infinite}
+@keyframes fr{0%,49.9%{opacity:1}50%,100%{opacity:0}}.f1{animation:fr .5s infinite}.f2{animation:fr .5s infinite reverse}
+@media(prefers-reduced-motion:reduce){.f1,.f2,.zz{animation:none}.f2{opacity:0}}
+#sets{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px;padding:20px 14px}#sets .w{width:100%;max-width:340px;margin:0 auto}#sets .pill button{padding:0 10px;cursor:default}
+#sets input[type=range]{width:110px}#sets input[type=text]{width:105px}
+.icr{display:flex;flex-wrap:wrap;align-items:end;justify-content:center;gap:22px;padding:28px 12px}.mi{display:grid;place-items:center;width:64px;height:48px;border-radius:14px;background:var(--gl)}
+.pair .sc.a{height:auto;min-height:268px;display:grid;place-items:center}.dmg{width:min(300px,calc(100% - 24px));border-radius:16px}.dmg .t{padding:10px;text-align:center;font-weight:600;background:var(--side);position:relative}.dmg .z{display:flex;justify-content:space-around;align-items:center;padding:26px 10px 22px}.dmg .z div{display:grid;justify-items:center;gap:8px}.dmg b{font-weight:500}
+.fo{width:76px;height:62px;margin:7px 0;border-radius:4px 10px 10px 10px;background:#58aee6;position:relative}.fo::before{content:"";position:absolute;top:-7px;left:0;width:32px;height:12px;border-radius:6px 6px 0 0;background:#3f97d3}
+.ctx{background:var(--gl)!important;backdrop-filter:blur(26px) saturate(1.6);border:1px solid var(--ln);border-radius:13px;padding:5px;width:200px;box-shadow:0 10px 30px rgba(20,30,20,.25)}.ctx div{border-radius:8px;padding:4px 10px}.ctx .h{background:#2271e8}.ctx hr{margin:4px 10px}
+.sp{width:min(520px,calc(100% - 24px));margin:26px auto;padding:20px;display:grid;grid-template-columns:60px 1fr;gap:16px;border-radius:18px}.sp h3{margin:0 0 5px;font-size:14px}.sp p{margin:0 0 10px;color:var(--t2);line-height:1.4}.sp .no{background:var(--card);border:1px solid var(--ln);border-radius:9px;padding:10px 12px;margin-bottom:12px}.sp ul{margin:6px 0 0;padding-left:18px;line-height:1.6}
+.sp label{display:flex;gap:7px;align-items:center;margin-bottom:14px}.sp .k{display:flex;flex-wrap:wrap;gap:8px}.sp .k button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(--hi);color:var(--t)}.sp .k button:last-child{background:#2271e8;color:#fff;margin-left:auto}
+@media(max-width:480px){.sp{grid-template-columns:1fr}}
+.cd2{width:min(340px,calc(100% - 24px))}.in{padding:22px 24px 24px;display:grid}.in h3{margin:0 0 6px;font-size:19px;line-height:1.25}.in p{margin:0 0 20px;font-size:14px;line-height:1.5;color:var(--t2)}
+.in .ln{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:0 0 20px}.in .btn{height:42px;font-size:14px}.in .q{background:none;color:var(--t2);margin:6px 0 -10px}.in .q:hover{color:var(--t)}
+h2.gr{font-size:21px;margin:10px 0 16px}
+</style></head><body><div id="root">
+<div class="top"><span>Menüs:</span><button data-m="" aria-pressed="true">Hell</button><button data-m="dark" aria-pressed="false">Dunkel</button></div>
+<h2 class="gr">Version 1.0</h2>
+<section><div class="pair"><section><h2>App-Icon</h2><p>Dock-Größen und Symbol für die Menüleiste.</p><div class="sc a"><div class="icr" id="icons"></div></div></section>
+<section><h2>Installation</h2><p>App in den Programme-Ordner ziehen.</p><div class="sc a"><div class="win dmg"><div class="t">Watschel</div><div class="z"><div id="dmgi"></div><svg width="42" height="20" viewBox="0 0 42 20" aria-hidden="true"><path d="M2 10h36M30 3l8 7-8 7" fill="none" stroke="var(--t2)" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg><div><div class="fo"></div><b>Programme</b></div></div></div></div></section></div></section>
+<section><h2>Erster Start</h2><p>Danach wohnt Watschel nur noch in der Menüleiste.</p><div class="sc al"><div class="win w cd2"><svg class="hero" viewBox="0 0 330 140" data-w="330" data-h="140" data-f=".85" data-low="1" role="img" aria-label="Enten"></svg><div class="in"><h3>Deine Enten sind da</h3><p>Sie sitzen auf deinen Fenstern und lassen sich streicheln, tragen und füttern.</p><label class="ln"><span>Beim Anmelden starten</span><input type="checkbox" class="tg" data-k="login" checked></label><button class="btn p">Enten rauslassen</button></div></div></div></section>
+<section class="sv"><h2>Alltag</h2><p>Mama sitzt auf dem vorderen Fenster, ein Küken schläft auf dem hinteren. Der Rest watschelt übers Dock.</p><div id="day"></div></section>
+<section class="sv"><h2>Mit den Enten spielen</h2><p>Nur die Enten reagieren auf die Maus. Alles andere bleibt normal klickbar.</p><div class="grid" id="acts"></div></section>
+<section><h2>Hauptmenü</h2><p>Klick auf die Ente in der Menüleiste. Alles hier ist anklickbar.</p>
+<div class="sc"><div class="mb"><b>Finder</b><span>Ablage</span><span>Bearbeiten</span><span class="r"><span class="ic"><svg width="17" height="14" viewBox="0 0 16 13"><path d="M0 5Q2 7 5 6.500Q6 6 6 4A3.200 3.200 0 0 1 12 3L15 4.300L12 5.300Q13.500 12 7 12Q0 12 0 5z" fill="currentColor"/></svg></span>So. 14:20</span></div>
+<svg style="position:absolute;left:26px;top:88px" width="300" height="260" viewBox="0 0 300 260" id="bgd"></svg>
+<div class="win w main"><svg class="hero" viewBox="0 0 330 150" data-w="330" data-h="150" data-f=".74" role="img" aria-label="Enten"></svg>
+<div class="pill act"><button data-a="feed"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 10.500a3.500 3.500 0 0 1 0-7h10a3.500 3.500 0 0 1 0 7V17a1.500 1.500 0 0 1-1.500 1.500h-7A1.500 1.500 0 0 1 6 17z"/></svg>Füttern</button><button data-a="call"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v4h3l5 4V5L7 9z"/><path d="M15.500 8q2 3 0 6M18 6q3.500 5 0 10"/></svg>Rufen</button><button data-a="sleep" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.500 13.500A7.500 7.500 0 1 1 9 4.200a6 6 0 0 0 8.500 9.300z"/></svg>Schlafen</button></div>
+<div class="body"><div class="grp" id="mg"></div><div class="ft"><button>Einstellungen …</button><button>Beenden</button></div></div></div></div></section>
+
+<section><h2>Rechtsklick auf eine Ente</h2><p>Normales macOS-Menü in der Systemfarbe.</p><div class="sc" style="height:300px"><div class="win" style="position:absolute;left:-14px;top:200px;width:min(420px,62%);height:150px"></div><svg style="position:absolute;left:18px;top:112px" width="96" height="90" viewBox="0 0 96 90" id="cd"></svg><div class="ctx" style="position:absolute;left:126px;top:48px"><div class="n">Mama</div><div class="h">Streicheln</div><div>Brot geben</div><div>Schlafen legen</div><hr><div>Hierbleiben</div><div>Umbenennen …</div><div>Verstecken</div></div></div></section>
+<section><h2>Einstellungen</h2><p>Ein Fenster, hier alle vier Bereiche nebeneinander.</p><div class="sc"><div id="sets"></div></div></section>
+<section class="sv"><h2>Nachts</h2><p>Von 22 bis 7 Uhr kuscheln sich alle zusammen und schlafen.</p><div id="night"></div></section>
+<section><h2>Update verfügbar</h2><p>Gleicher Aufbau wie der erste Start. Automatische Updates stellt man nur in den Einstellungen ein.</p><div class="sc al"><div class="win w cd2"><svg class="hero" viewBox="0 0 330 140" data-w="330" data-h="140" data-f=".85" data-low="1" data-gift="1" role="img" aria-label="Enten"></svg><div class="in"><h3>Watschel 1.1 ist da</h3><p>Die Enten haben jetzt einen Teich am unteren Bildschirmrand und können schwimmen.</p><button class="btn p">Jetzt aktualisieren</button><button class="btn q">Später</button></div></div></div></section>
+<section class="sv"><h2>Einzelbilder</h2><p>Mehr Grafik braucht Version 1.0 nicht. Laufen wechselt zwischen zwei Bildern.</p><div id="poses"></div></section>
+<h2 class="gr">Version 1.1</h2>
+<section class="sv" style="margin:0"><h2>Teich</h2><p>Kommt als erstes Update.</p><div id="pond"></div></section>
+</div><script>
+let style='pixel',uid=0;
+const MAMA=`...........oooo.....
+..........owwwwo....
+.........owwwwwwo...
+.........owwwewwobb.
+.........owwwewwbbbb
+.........owwccwwodd.
+..o......owwwwwwo...
+.owoooooowwwwwwo....
+.owwwwwwwwwwwwwo....
+.owwwssssswwwwwwo...
+.owwswwwwwswwwwwo...
+..owwsswwwswwwwwo...
+..owwwwssswwwwwo....
+...oowwwwwwwwoo.....
+.....oooooooo.......
+......bb..bb........
+......bbb.bbb.......`.split('\n');
+const KID=`....oooo....
+...owwwwo...
+..owwwwwwo..
+..owwwewwobb
+..owwwewwbb.
+o.owwccwwo..
+wowwwwwwo...
+owwwsswwwo..
+owwsssswwo..
+.owwwwwwwo..
+..ooooooo...
+...bb.bb....`.split('\n');
+const C={mama:{w:'#fffaf0',s:'#dccfb8',o:'#6b5140'},kid:{w:'#ffd95a',s:'#eeb437',o:'#8a5a1e'}};
+const SH={b:'#f58a2c',d:'#d66d17',e:'#33241c',c:'#f9b0a0'};
+// (x,y) = Mitte unten. pose: stand sit sleep happy flap swim
+function duck(kind,x,y,o={}){
+  if(o.bob&&!o.slow&&!o.pose){const q={...o,bob:0};return `<g class="f1" style="animation-delay:-${o.delay||0}s">${duck(kind,x,y,q)}</g><g class="f2" style="animation-delay:-${o.delay||0}s">${duck(kind,x,y-1,{...q,f:1})}</g>`}
+  const pose=o.pose||'stand',k=o.k||(kind=='mama'?3:2.5),legs=pose=='stand'||pose=='flap';
+  let g='',w,h;
+  if(style=='pixel'){
+    let m=(kind=='mama'?MAMA:KID).map(r=>[...r]);const mama=kind=='mama',ex=mama?13:6;
+    if(!legs)m=m.slice(0,mama?15:11);else if(o.f){if(mama){m[15]=[...'.....bb....bb.......'];m[16]=[...'.....bbb...bbb......']}else m[11]=[...'..bb...bb...']}
+    const a=3,b=4;
+    if(pose=='sleep'){m[a][ex]='w';m[b][ex-1]='e';m[b][ex]='e';m[b][ex+1]='e'}
+    if(pose=='happy'){m[a][ex]='e';m[b][ex]='w';m[b][ex-1]='e';m[b][ex+1]='e'}
+    if(pose=='flap'){
+      const wing=mama?[[3,3,3],[4,3,4],[5,3,5],[6,4,6],[7,5,7],[8,5,8],[9,5,9]]:[[4,0,1],[5,0,2],[6,1,3],[7,2,4]];
+      for(const[r,c1,c2]of wing){for(let c=c1;c<=c2;c++)m[r][c]='s';if(c1>0)m[r][c1-1]='o';if(r<(mama?7:6))m[r][c2+1]='o'}
+      if(mama)for(const r of[10,11,12])for(let c=3;c<11;c++)if(m[r][c]=='s')m[r][c]='w';
+    }
+    h=m.length;w=m[0].length;const pal={...SH,...C[kind]};
+    m.forEach((r,j)=>r.forEach((c,i)=>{if(c!='.')g+=`<rect x="${i}" y="${j}" width="1.04" height="1.04" fill="${pal[c]}"/>`}));
+  }else{
+    const c=C[kind],mama=kind=='mama';w=mama?20:12;h=mama?17:12;if(!legs)h=mama?15:11;
+    const eye=(X,Y,r)=>pose=='sleep'?`<path d="M${X-r*1.5} ${Y}q${r*1.5} ${r*1.6} ${r*3} 0" fill="none" stroke="#33241c" stroke-width="${r*.7}" stroke-linecap="round"/>`:pose=='happy'?`<path d="M${X-r*1.5} ${Y+r*.5}q${r*1.5} ${-r*2.4} ${r*3} 0" fill="none" stroke="#33241c" stroke-width="${r*.7}" stroke-linecap="round"/>`:`<circle cx="${X}" cy="${Y}" r="${r}" fill="#33241c"/><circle cx="${X+r*.3}" cy="${Y-r*.35}" r="${r*.33}" fill="#fff"/>`;
+    if(mama){
+      if(legs)g+=`<path d="M7.5 14v2.3h1.8M11.3 14v2.3h1.8" fill="none" stroke="#f58a2c" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>`;
+      g+=`<path d="M15.5 3.6q3.9-.3 4 1.1q-.2 1.4-4 1.1z" fill="#f58a2c"/><path d="M1 6.2Q2.6 8.3 6 8Q9.3 8 9.3 5.2A3.9 4 0 0 1 16.8 4.6Q17 6.6 15.8 8Q17.3 10 15.8 12.3Q14 15 9 15Q1.6 15 1 6.2z" fill="${c.w}" stroke="${c.s}" stroke-width=".35"/>`;
+      g+=pose=='flap'?`<path d="M11 10.5Q5 10 3.2 2.5Q9 4 11 10.5z" fill="${c.s}"/>`:`<path d="M4 9.6Q8 8.2 11.3 9.8Q10.8 13 7.6 12.9Q5 12.6 4 9.6z" fill="${c.s}"/>`;
+      g+=eye(13.8,4,.62)+`<ellipse cx="12.7" cy="5.9" rx="1" ry=".6" fill="#f9b0a0"/>`;
+    }else{
+      if(legs)g+=`<path d="M4.2 10v1.6h1M6.8 10v1.6h1" fill="none" stroke="#f58a2c" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/>`;
+      g+=`<path d="M8.8 3.3q2.7-.1 2.7.8q-.1 1-2.7.8z" fill="#f58a2c"/><path d="M.4 5.3Q1.2 6.2 2.6 6A3.6 3.5 0 1 1 8.6 6Q10 7.6 8.9 9.2Q7.8 11 4.8 11Q.6 10.9.4 5.3z" fill="${c.w}" stroke="${c.s}" stroke-width=".3"/>`;
+      g+=pose=='flap'?`<path d="M5 8.3Q1.6 7.6.9 3.6Q4.4 4.8 5 8.3z" fill="${c.s}"/>`:`<path d="M2.4 7.6Q4.6 6.8 6.2 7.8Q5.8 9.6 4.2 9.5Q2.9 9.3 2.4 7.6z" fill="${c.s}"/>`;
+      g+=eye(7,3.6,.55)+`<ellipse cx="5.9" cy="5" rx=".8" ry=".5" fill="#f9b0a0"/>`;
+    }
+  }
+  const f=o.flip?-1:1;
+  const cls=o.bob?`class="bob ${o.slow?'slow':''}" style="animation-delay:-${o.delay||0}s"`:'';
+  return `<g ${cls}><g transform="translate(${x-f*w*k/2} ${y-h*k}) scale(${f*k} ${k})" ${style=='pixel'?'shape-rendering="crispEdges"':''}>${g}</g></g>`;
+}
+const BR=['.oooooo.','obbbbbbo','obccccbo','obccccbo','.occcco.','.occcco.','.occcco.','.oooooo.'];
+const bread=(x,y,k=2)=>`<g transform="translate(${x-4*k} ${y-8*k}) scale(${k})" shape-rendering="crispEdges">${BR.flatMap((r,j)=>[...r].map((c,i)=>c=='.'?'':`<rect x="${i}" y="${j}" width="1.04" height="1.04" fill="${{o:'#8a5a2b',b:'#d99a4e',c:'#fbe3b5'}[c]}"/>`)).join('')}</g>`;
+
+(()=>{const T=(x,y,t,s=11,f='#333',e='')=>`<text x="${x}" y="${y}" font-size="${s}" fill="${f}" ${e}>${t}</text>`;
+const heart=(x,y,s=1)=>`<path transform="translate(${x} ${y}) scale(${s})" d="M0 4C-9-3-5-10 0-5C5-10 9-3 0 4z" fill="#ec5f78"/>`;
+const cursor=(x,y)=>`<path transform="translate(${x} ${y})" d="M0 0v17l4-4 3 7 3-1.300-3-6.700h6z" fill="#111" stroke="#fff" stroke-width="1.300"/>`;
+const hand=(x,y)=>`<g transform="translate(${x} ${y})" fill="#fff" stroke="#111" stroke-width="1.300"><path d="M-7 3q-3-5 1-5l1 1v-3q1-2.500 3-1q1-2.500 3-.5q2-1.500 3 .8q3-1 3 2v6q0 6-6 6q-5 0-8-6.300z"/></g>`;
+const zzz=(x,y,c='#fff')=>`<g class="zz" fill="${c}" font-weight="700"><text x="${x}" y="${y}" font-size="11">z</text><text x="${x+8}" y="${y-9}" font-size="15">z</text></g>`;
+function win(x,y,w,h,title,body='',dark){
+  const b=dark?'#2b2f3d':'#fff',t=dark?'#383d4e':'#eeebe6';
+  return `<rect x="${x}" y="${y+5}" width="${w}" height="${h}" rx="11" fill="#000" opacity=".16"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="11" fill="${b}"/><path d="M${x} ${y+28}v-17a11 11 0 0 1 11-11h${w-22}a11 11 0 0 1 11 11v17z" fill="${t}"/>`+['#ff5f57','#febc2e','#28c840'].map((c,i)=>`<circle cx="${x+15+i*15}" cy="${y+14}" r="4.500" fill="${c}"/>`).join('')+T(x+w/2,y+18,title,11,dark?'#ccd0de':'#555','text-anchor="middle" font-weight="600"')+`<g transform="translate(${x} ${y+28})">${body}</g>`;
+}
+const lines=(ws,x=18,y=20,c='#e5e1da')=>ws.map((w,i)=>`<rect x="${x}" y="${y+i*17}" width="${w}" height="7" rx="3.500" fill="${c}"/>`).join('');
+function bg(w,h,night){
+  const id='g'+(++uid),c=night?['#161c38','#3b3f6b','#26314f','#1c2541']:['#a9d5e8','#f6e7cf','#a3c48c','#7fab74'];
+  let s=`<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#${id})"/>`;
+  if(night){s+=`<circle cx="${w*.86}" cy="${h*.2}" r="20" fill="#f6ecc9"/>`;for(let i=0;i<26;i++)s+=`<circle cx="${(i*137)%w}" cy="${28+(i*71)%(h*.55)}" r="${i%3?.9:1.500}" fill="#fff" opacity=".7"/>`}
+  return s+`<path d="M0 ${h*.68}Q${w*.25} ${h*.5} ${w*.55} ${h*.68}T${w} ${h*.6}V${h}H0z" fill="${c[2]}"/><path d="M0 ${h*.84}Q${w*.35} ${h*.68} ${w*.65} ${h*.82}T${w} ${h*.77}V${h}H0z" fill="${c[3]}"/>`;
+}
+const miniDuck=(x,y,c)=>`<path transform="translate(${x} ${y})" d="M0 5Q2 7 5 6.500Q6 6 6 4A3.200 3.200 0 0 1 12 3L15 4.300L12 5.300Q13.500 12 7 12Q0 12 0 5z" fill="${c}"/>`;
+function bar(w,night,hl){const f=night?'#fff':'#222';
+  return `<rect width="${w}" height="24" fill="${night?'#000':'#fff'}" opacity=".38"/>`+T(16,16,'Finder',11.5,f,'font-weight="700"')+T(66,16,'Ablage',11.5,f)+T(113,16,'Bearbeiten',11.5,f)+(hl?`<rect x="${w-148}" y="2" width="29" height="20" rx="5" fill="#fff" opacity=".65"/>`:'')+miniDuck(w-141,5.500,f)+T(w-14,16,night?'So. 22:47':'So. 14:20',11.5,f,'text-anchor="end"')}
+function dock(w,h,n=9){const W=n*40+14,x=(w-W)/2,c=['#4b9fe8','#f2f2f0','#5ac466','#f4a83d','#e8637a','#8d79d6','#3ab5b0','#f3d04e','#8b9099'];
+  return `<rect x="${x}" y="${h-52}" width="${W}" height="46" rx="14" fill="#fff" opacity=".45"/>`+c.slice(0,n).map((c,i)=>`<rect x="${x+11+i*40}" y="${h-45}" width="32" height="32" rx="8.500" fill="${c}"/><circle cx="${x+27+i*40}" cy="${h-29}" r="7" fill="#fff" opacity=".45"/>`).join('')}
+const wrap=(w,h,s,l)=>`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${l}">${s}</svg>`;
+const set=(i,h)=>document.getElementById(i).innerHTML=h;
+function water(w,h,y){let a='',b='';for(let x=0;x<w;x+=40){a+=`q10 -5 20 0t20 0`;b+=`q10 4 20 0t20 0`}
+  return `<path d="M0 ${y}${a}V${h}H0z" fill="#4fa6c4" opacity=".78"/><path d="M0 ${y+20}${b}" fill="none" stroke="#fff" opacity=".35" stroke-width="2"/>`}
+const ring=(x,y,r)=>`<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r*.13}" fill="none" stroke="#fff" opacity=".75" stroke-width="2"/>`;
+function draw(){
+  const W=712,H=430;
+  set('day',wrap(W,H,bg(W,H)+bar(W)
+    +win(62,112,292,190,'Fotos',`<g transform="translate(16 16)">${['#e9c9b4','#b9d3c2','#c8c3e2','#f0d99a','#b8d5e6','#e7b9bd'].map((c,i)=>`<rect x="${i%3*89}" y="${Math.floor(i/3)*68}" width="81" height="60" rx="6" fill="${c}"/>`).join('')}</g>`)
+    +duck('kid',112,112,{pose:'sleep'})+zzz(128,84)
+    +win(304,176,338,166,'Einkaufsliste',['Äpfel','Milch','Brot für die Enten'].map((t,i)=>`<circle cx="26" cy="${27+i*29}" r="7" fill="none" stroke="#e3a13b" stroke-width="1.600"/>`+T(43,31+i*29,t,13)).join(''))
+    +duck('mama',520,177,{pose:'sit'})
+    +dock(W,H)+duck('kid',248,379,{bob:1})+duck('kid',296,379,{bob:1,delay:.2})+duck('kid',344,379,{bob:1,delay:.4}),'Schreibtisch mit Enten auf Fenstern und Dock'));
+  const w=340,h=210,A=[
+    ['Streicheln','Maus über die Ente bewegen: Augen zu, Herzchen.',win(40,138,260,100,'Musik',lines([170,120]))+duck('mama',165,139,{pose:'happy',k:3.6})+heart(216,68,1.3)+heart(238,48,.9)+heart(112,76,.8)+hand(190,86)],
+    ['Hochheben','Ziehen und irgendwo absetzen. Loslassen: sie flattert runter.',win(20,168,300,80,'Mail')+duck('mama',170,128,{pose:'flap',k:3.6,bob:1})+hand(186,62)+`<path d="M160 138v18M176 138v18" stroke="#fff" stroke-width="2.500" stroke-dasharray="3 5" stroke-linecap="round"/>`],
+    ['Füttern','Im Hauptmenü auf „Füttern“ klicken: Brot fällt runter, alle rennen hin.',dock(w,h,7)+bread(224,160,2.5)+bread(252,160,2.5)+bread(238,122,2.5)+duck('mama',168,159,{k:3,bob:1})+duck('kid',107,159,{bob:1,delay:.2})+duck('kid',68,159,{bob:1,delay:.4})+cursor(250,92)],
+    ['Fenster verschieben','Die Ente fährt mit und hält sich fest.',`<rect x="26" y="112" width="210" height="82" rx="11" fill="#fff" opacity=".3"/>`+win(92,112,210,82,'Safari',lines([150,100]))+duck('mama',210,113,{pose:'sit',k:3.3})+cursor(270,122)+`<path d="M38 82h46M52 68h32M52 96h32" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>`]];
+  set('acts',A.map(a=>`<div>${wrap(w,h,bg(w,h)+a[2],a[0])}<h3>${a[0]}</h3><p>${a[1]}</p></div>`).join(''));
+  const py=300;
+  set('pond',wrap(W,380,bg(W,380)+bar(W)+win(170,80,330,165,'Safari',lines([250,280,210,260,140]))+duck('kid',440,81,{pose:'flap'})
+    +duck('mama',300,py+14,{pose:'swim',k:3.6,bob:1,slow:1})+[200,155,110].map((x,i)=>duck('kid',x,py+10,{pose:'swim',bob:1,slow:1,delay:i*.5})).join('')
+    +water(W,380,py)+ring(300,py+14,50)+[200,155,110].map(x=>ring(x,py+10,20)).join('')
+    +[[500,326],[560,345],[610,318]].map(([x,y],i)=>`<ellipse cx="${x}" cy="${y}" rx="24" ry="7" fill="#5f9f5c"/><path d="M${x} ${y}l22-5v6z" fill="#4fa6c4"/>`+(i==1?`<path d="M${x-10} ${y-3}q-5-10 2-11q3-7 8 0q7 1 2 11z" fill="#f3a9bd"/>`:'')).join(''),'Enten schwimmen am unteren Bildschirmrand'));
+  set('night',wrap(W,350,bg(W,350,1)+bar(W,1)+win(150,200,412,120,'Musik',lines([260,180,220],18,20,'#454b5f'),1)
+    +duck('kid',292,201,{pose:'sleep'})+duck('mama',345,201,{pose:'sleep',k:3.6})+duck('kid',396,201,{pose:'sleep',flip:1})+duck('kid',424,201,{pose:'sleep',flip:1})+duck('kid',321,174,{pose:'sleep',k:2.2})+zzz(400,140)+`<rect width="712" height="350" fill="#0b1030" opacity=".13"/>`,'Schlafende Entenfamilie bei Nacht'));
+  const P=[[{},'Laufen 1'],[{f:1},'Laufen 2'],[{pose:'sit'},'Sitzen'],[{pose:'sleep'},'Schlafen'],[{pose:'happy'},'Freuen'],[{pose:'flap'},'Flattern']];
+  set('poses',wrap(W,170,`<rect width="712" height="170" fill="#cfe2d3"/>`+P.map(([p,t],i)=>{const x=62+i*118;return duck('mama',x-12,115,{...p,k:3.5})+duck('kid',x+39,115,{...p,k:2.5})+T(x,145,t,13,'#2f4536','text-anchor="middle"')}).join(''),'Einzelbilder der Enten'));
+}
+
+draw()})();
+const IC={"Allgemein": "<svg width=\"20\" height=\"20\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 7h9M17 7h2M3 15h2M10 15h9\"/><circle cx=\"14.500\" cy=\"7\" r=\"2.500\"/><circle cx=\"7.500\" cy=\"15\" r=\"2.500\"/></svg>", "Enten": "<svg width=\"20\" height=\"20\" viewBox=\"-1 -2 18 18\" aria-hidden=\"true\"><path d=\"M0 5Q2 7 5 6.500Q6 6 6 4A3.200 3.200 0 0 1 12 3L15 4.300L12 5.300Q13.500 12 7 12Q0 12 0 5z\" fill=\"currentColor\"/></svg>", "Töne": "<svg width=\"20\" height=\"20\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 9v4h3l5 4V5L7 9z\"/><path d=\"M15.500 8q2 3 0 6M18 6q3.500 5 0 10\"/></svg>", "Updates": "<svg width=\"20\" height=\"20\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11 3v10M7 9.500l4 4 4-4M4 17.500h14\"/></svg>"},$=i=>document.getElementById(i),all=(q,f)=>document.querySelectorAll(q).forEach(f);
+const st={kids:3,size:45,on:{},sleep:false,ev:''};let tb='Enten';
+const Row=(t,c,s)=>`<label class="row"><span>${t}${s?`<small>${s}</small>`:''}</span>${c}</label>`,G=(...r)=>`<div class="grp">${r.join('')}</div>`;
+const hid=()=>st.on.hide;
+const S=(k,d)=>`<input type="checkbox" class="tg" data-k="${k}" ${(st.on[k]??d)?'checked':''}>`;
+const kids=()=>`<div class="row">Küken<span class="st"><button data-d="-1" aria-label="Weniger Küken">−</button><span class="kn">${st.kids}</span><button data-d="1" aria-label="Mehr Küken">+</button></span></div>`;
+const P={Allgemein:()=>G(Row('Beim Anmelden starten',S('login',1)),Row('Bei Vollbild ausblenden',S('full',1),'Filme und Spiele bleiben entenfrei'),Row('Nachts schlafen',S('night',1),'Von 22 bis 7 Uhr')),
+ Enten:()=>G(Row('Name der Mama','<input type="text" value="Mama">'),kids(),Row('Größe',`<input type="range" class="sz" value="${st.size}">`)),
+ Töne:()=>G(Row('Quaken',S('quak',1)),Row('Lautstärke','<input type="range" value="30">'),Row('Nur beim Anklicken',S('click',1),'Sonst quaken sie ab und zu von selbst')),
+ Updates:()=>G('<div class="row"><span>Watschel 1.0<small>Alles aktuell</small></span><button class="btn">Jetzt suchen</button></div>',Row('Automatisch suchen',S('auto',1),'Einmal am Tag'),Row('Automatisch installieren',S('inst',0)))};
+function hero(D){const W=+D.w,h=+D.h,gift=D.gift,low=D.low,d=$('root').className=='dark',f=(.72+(gift||low?45:st.size)/100*.62)*D.f,pond=st.on.pond&&!low,n=gift?0:low?2:st.kids,y=h-(low?20:58)+(pond?6:0),r=v=>Math.max(1,Math.round(v*2)/2),q=low?22:0;
+ let s=`<rect width="${W}" height="${h}" fill="${d?'#323c62':'#bfe0ec'}"/><circle cx="${low?W-44:W*.3}" cy="36" r="15" fill="${d?'#f2e8c4':'#fff3c4'}"/><path d="M0 ${h-62+q}Q${W*.23} ${h-102+q} ${W*.5} ${h-68+q}T${W} ${h-86+q}V${h}H0z" fill="${d?'#36574c':'#a3c48c'}"/><path d="M0 ${h-50+q}Q${W/2} ${h-68+q} ${W} ${h-50+q}V${h}H0z" fill="${d?'#2a463d':'#7fab74'}"/>`;
+ const gap=38*f,z=st.sleep&&!low,pose=z?'sleep':pond?'swim':undefined,o={pose,bob:!z,slow:1};let x=W/2+n*gap/2-(gift?16:0);
+ if(!(hid()&&!low)){s+=duck('mama',x+10*f,y,{...o,k:r(4*f)});for(let i=0;i<n;i++)s+=duck('kid',x-42*f-i*gap,y,{...o,k:r(2.8*f),delay:i*.4})}
+ if(pond){let w='';for(let i=0;i<W;i+=40)w+='q10 -4 20 0t20 0';s+=`<path d="M0 ${y-8}${w}V${h}H0z" fill="#4fa6c4" opacity=".88"/>`}
+ const e=x+50*f;if(st.ev=='feed'&&!low)s+=bread(e+8,y,2)+bread(e+32,y,2);
+ if(st.ev=='call'&&!low)s+=`<path d="M${e+6} ${y-48*f}q6 6 0 13M${e+13} ${y-53*f}q11 11 0 23" fill="none" stroke="${d?'#fff':'#3a4a35'}" stroke-width="2.500" stroke-linecap="round"/>`;
+ if(gift)s+=`<g transform="translate(${W/2+34} ${y-27})"><rect width="30" height="27" rx="3" fill="#d9a066"/><path d="M15 0v27M0 9h30" stroke="#ec5f78" stroke-width="4"/><path d="M15 0q-11-10-12-2q3 4 12 2q11-10 12-2q-3 4-12 2z" fill="#ec5f78"/></g>`;
+ return s}
+const live=()=>{all('.hero',e=>e.innerHTML=hero(e.dataset));all('.kn',e=>e.textContent=st.kids);all('[data-a=sleep]',e=>e.setAttribute('aria-pressed',st.sleep))};
+$('root').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+ if(D.d){st.kids=Math.max(0,Math.min(5,st.kids+ +D.d));live()}
+ if(D.a=='sleep'){st.sleep=!st.sleep;live()}else if(D.a){st.ev=D.a;live();setTimeout(()=>{st.ev='';live()},1500)}
+ if('m'in D){$('root').className=D.m;all('.top button',x=>x.setAttribute('aria-pressed',x==b));live()}});
+$('root').addEventListener('input',e=>{const t=e.target;if(t.className=='sz'){st.size=+t.value;live()}
+ const k=t.dataset.k;if(k){st.on[k]=t.checked;all(`[data-k="${k}"]`,x=>x.checked=t.checked);live()}});
+$('mg').innerHTML=kids()+Row('Quaken',S('quak',1))+Row('Enten ausblenden',S('hide',0));
+$('cd').innerHTML=duck('mama',46,89,{pose:'happy',k:4})+'<path transform="translate(80 12)" d="M0 4C-9-3-5-10 0-5C5-10 9-3 0 4z" fill="#ec5f78"/>';
+$("bgd").innerHTML=`<rect y="82" width="300" height="170" rx="16" fill="var(--win)"/><path d="M0 114V98a16 16 0 0 1 16-16H284a16 16 0 0 1 16 16v16z" fill="var(--side)"/><circle cx="18" cy="98" r="5" fill="#ff5f57"/><circle cx="34" cy="98" r="5" fill="#febc2e"/><circle cx="50" cy="98" r="5" fill="#28c840"/>`+[210,250,170,230].map((w,i)=>`<rect x="22" y="${138+i*24}" width="${w}" height="8" rx="4" fill="var(--ln)"/>`).join("")+duck("kid",62,83,{k:2.5})+duck("kid",100,83,{pose:"sleep",k:2.5})+duck("mama",190,83,{pose:"sit",k:4});
+
+$('sets').innerHTML=Object.keys(P).map(t=>`<div class="win w sw"><div class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><svg class="hero" viewBox="0 0 330 150" data-w="330" data-h="150" data-f=".74" role="img" aria-label="Enten"></svg><div class="pill">${Object.keys(P).map(k=>`<button aria-selected="${k==t}" tabindex="-1">${IC[k]}<span>${k}</span></button>`).join('')}</div><div class="body">${P[t]()}</div></div>`).join('');
+const icon=s=>`<svg width="${s}" height="${s}" viewBox="0 0 100 100" role="img" aria-label="App-Icon"><defs><clipPath id="c${s}"><rect width="100" height="100" rx="23"/></clipPath></defs><g clip-path="url(#c${s})"><rect width="100" height="100" fill="#a9d5e8"/><path d="M0 66Q30 48 62 62T100 56V100H0z" fill="#a3c48c"/><path d="M0 80Q50 70 100 80V100H0z" fill="#7fab74"/>${duck('mama',50,89,{k:4})}</g></svg>`;
+$('icons').innerHTML=[128,64,32].map(icon).join('')+`<span class="mi"><svg width="36" height="29" viewBox="0 0 16 13"><path d="M0 5Q2 7 5 6.500Q6 6 6 4A3.200 3.200 0 0 1 12 3L15 4.300L12 5.300Q13.500 12 7 12Q0 12 0 5z" fill="currentColor"/></svg></span>`;
+$('dmgi').innerHTML=icon(76)+'<b>Watschel</b>';live();
+</script></body></html>
