@@ -2,8 +2,32 @@ public enum Kind: Sendable {
     case mama, chick
 }
 
-public enum Pose: Hashable, Sendable {
-    case stand, step, sit, sleep, happy, flap, yawn
+/// What a duck looks like: legs, wings and face do not depend on each other.
+public struct Pose: Hashable, Sendable {
+    public enum Legs: Hashable, Sendable {
+        case stand, step
+        /// Sits on its feet, which disappear row by row.
+        case tucked(Int)
+    }
+    public enum Eyes: Hashable, Sendable {
+        case open, half, closed, happy
+    }
+
+    public var legs = Legs.stand
+    public var eyes = Eyes.open
+    public var yawns = false
+    public var flaps = false
+
+    /// Rows of the sprite that belong to the feet.
+    static func feet(_ kind: Kind) -> Int { kind == .mama ? 2 : 1 }
+
+    public static let stand = Pose()
+    public static let step = Pose(legs: .step)
+    public static let sit = Pose(legs: .tucked(2))
+    public static let sleep = Pose(legs: .tucked(2), eyes: .closed)
+    public static let happy = Pose(legs: .tucked(2), eyes: .happy)
+    public static let flap = Pose(flaps: true)
+    public static let yawn = Pose(legs: .tucked(2), eyes: .closed, yawns: true)
 }
 
 /// Pixel art as rows of colour keys, facing right.
@@ -15,38 +39,26 @@ public enum Sprites {
         let eyeX = isMama ? 13 : 6
         let eyeY = 3
 
-        switch pose {
-        case .stand:
-            break
-        case .step:
-            if isMama {
-                rows[15] = Array(".....bb....bb.......")
-                rows[16] = Array(".....bbb...bbb......")
-            } else {
-                rows[11] = Array("..bb...bb...")
-            }
-        case .sit:
-            rows.removeLast(isMama ? 2 : 1)
-        case .sleep:
-            rows.removeLast(isMama ? 2 : 1)
+        switch pose.eyes {
+        case .open: break
+        case .half: rows[eyeY][eyeX] = "w"
+        case .closed:
             rows[eyeY][eyeX] = "w"
             for x in eyeX - 1...eyeX + 1 { rows[eyeY + 1][x] = "e" }
-        case .yawn:
-            rows.removeLast(isMama ? 2 : 1)
-            rows[eyeY][eyeX] = "w"
-            for x in eyeX - 1...eyeX + 1 { rows[eyeY + 1][x] = "e" }
+        case .happy:
+            rows[eyeY + 1][eyeX] = "w"
+            rows[eyeY + 1][eyeX - 1] = "e"
+            rows[eyeY + 1][eyeX + 1] = "e"
+        }
+        if pose.yawns {
             for x in rows[eyeY].indices where rows[eyeY][x] == "b" {
                 rows[eyeY - 1][x] = "b"
                 rows[eyeY][x] = "m"
                 rows[eyeY + 1][x] = "m"
                 rows[eyeY + 2][x] = "d"
             }
-        case .happy:
-            rows.removeLast(isMama ? 2 : 1)
-            rows[eyeY + 1][eyeX] = "w"
-            rows[eyeY + 1][eyeX - 1] = "e"
-            rows[eyeY + 1][eyeX + 1] = "e"
-        case .flap:
+        }
+        if pose.flaps {
             if isMama {
                 // Remove the folded wing before drawing the raised one.
                 for y in 9...12 { rows[y] = rows[y].map { $0 == "s" ? "w" : $0 } }
@@ -56,6 +68,17 @@ public enum Sprites {
                 if from > 0 { rows[y][from - 1] = "o" }
                 if y < (isMama ? 7 : 6) { rows[y][to + 1] = "o" }
             }
+        }
+        switch pose.legs {
+        case .stand: break
+        case .step:
+            if isMama {
+                rows[15] = Array(".....bb....bb.......")
+                rows[16] = Array(".....bbb...bbb......")
+            } else {
+                rows[11] = Array("..bb...bb...")
+            }
+        case .tucked(let hidden): rows.removeLast(min(hidden, Pose.feet(kind)))
         }
         return rows
     }

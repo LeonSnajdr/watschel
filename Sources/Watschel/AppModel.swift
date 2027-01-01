@@ -51,7 +51,7 @@ final class AppModel {
     var hidden = false { didSet { hidden ? stop() : start() } }
     private(set) var welcomed: Bool
     private(set) var loginStatus = SMAppService.mainApp.status
-    /// Mirrors the world, which wakes up by itself when there is bread.
+    /// Mirrors the world, where ducks also fall asleep and wake up by themselves.
     private(set) var sleeping = false
 
     // MARK: Clothes
@@ -107,7 +107,6 @@ final class AppModel {
     @ObservationIgnored private var coveredScreens: [CGRect] = []
     @ObservationIgnored private var lastWindowRead: TimeInterval = 0
     @ObservationIgnored private var lastWindowChange: TimeInterval = 0
-    @ObservationIgnored private var phase: DayPhase?
     @ObservationIgnored private var looks: [Look: CGImage] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let weatherPanels = WeatherPanels()
@@ -204,8 +203,16 @@ final class AppModel {
     }
 
     func feed(_ id: Int? = nil) { world.feed(id, pieces: id == nil ? 3 : 1) }
-    func pet(_ id: Int, quietly: Bool = false) { world.pet(id, quietly: quietly) }
+    func pet(_ id: Int) {
+        world.pet(id)
+        hurry()
+    }
     func nap(_ id: Int) { world.nap(id) }
+    func feet(_ id: Int) -> CGPoint? { world.ducks.first { $0.id == id }.map(feet) }
+    /// Above the ground while it hops on the spot.
+    private func feet(_ duck: Duck) -> CGPoint {
+        CGPoint(x: duck.body.x, y: duck.body.y + duck.feel.lift * duck.pixel * size)
+    }
     func setStays(_ id: Int, _ stays: Bool) { world.setStays(id, stays) }
     var hasSnow: Bool { world.hasSnow }
     var canBuildSnowman: Bool { world.canBuildSnowman }
@@ -229,7 +236,7 @@ final class AppModel {
     }
 
     func toggleSleep() {
-        world.sleeping.toggle()
+        world.sleeping ? world.wake() : world.sleep()
         sleeping = world.sleeping
     }
 
@@ -320,16 +327,19 @@ final class AppModel {
     }
 
     /// The same image as long as nothing changes, so panels only redraw when they have to.
-    private func look(_ index: Int, _ pose: Pose) -> CGImage {
-        let isInBed = pose == .sleep && phase?.isNight == true && cuddlesAtNight
-        let look = Look(index: index, pose: pose, hat: isInBed ? .nightcap : occasion?.hat(for: kind(index)))
+    private func look(_ index: Int, _ duck: Duck) -> CGImage {
+        let isInBed = duck.wearsNightcap && world.isNight && cuddlesAtNight
+        let look = Look(index: index, pose: duck.pose, hat: isInBed ? .nightcap : occasion?.hat(for: duck.kind))
         if let known = looks[look] { return known }
-        let image = SpriteImages.duck(kind(index), pose, wearing: wearing(index, hat: look.hat))
+        let image = SpriteImages.duck(duck.kind, look.pose, wearing: wearing(index, hat: look.hat))
+        if looks.count >= 300 { looks = [:] }
         looks[look] = image
         return image
     }
 
     private func updateWeather() {
+        world.reducesMotion =
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         showsWeather =
             weather > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -356,11 +366,13 @@ final class AppModel {
         updateWeather()
     }
 
-    /// 30 times a second while something moves, otherwise only often enough to notice that a window moves, and hardly
-    /// ever while all ducks are covered, for example by a full-screen film.
+    /// 60 times a second while a duck is touched or swings, 30 while something moves, otherwise only often enough to
+    /// notice that a window moves, and hardly ever while all ducks are covered, for example by a full-screen film.
     private func updatePace(_ now: TimeInterval) {
         if !isVisible {
             setPace(1)
+        } else if world.isLively {
+            setPace(1.0 / 60)
         } else {
             setPace(world.isCalm && now - lastWindowChange >= 0.5 ? 1.0 / 10 : 1.0 / 30)
         }
@@ -369,7 +381,7 @@ final class AppModel {
     private var isVisible: Bool { panels.values.contains { $0.occlusionState.contains(.visible) } }
 
     private func hurry() {
-        if timer != nil { setPace(1.0 / 30) }
+        if let timer, timer.timeInterval > 1.0 / 30 { setPace(1.0 / 30) }
     }
 
     private func setPace(_ interval: TimeInterval) {
@@ -431,9 +443,9 @@ final class AppModel {
 
     private var inset: CGFloat { 24 * size }
 
-    /// Reading the window list is the expensive part: 10 times a second, every frame only while a window moves.
+    /// Reading the window list is the expensive part: 10 times a second, 30 times only while a window moves.
     private func readWindows(_ now: TimeInterval) {
-        guard now - lastWindowChange < 0.5 || now - lastWindowRead >= 0.09 else { return }
+        guard now - lastWindowRead >= (now - lastWindowChange < 0.5 ? 0.025 : 0.09) else { return }
         lastWindowRead = now
         let current = WindowList.current()
         if current.windows != windows { lastWindowChange = now }
@@ -442,14 +454,12 @@ final class AppModel {
         weatherPanels.hide(on: coveredScreens)
     }
 
-    /// Only acts when night starts or ends, so the sleep button can override it.
     private func updateCalendar() {
         let time = Clock.now
         let reason = celebrates ? Occasion(at: time, days: specialDays) : nil
         // Nobody goes to bed before midnight on New Year's Eve.
         let current = sleepAtNight ? DayPhase(time, isLate: reason == .newYear) : nil
-        if current != phase { world.sleeping = current?.isNight ?? false }
-        phase = current
+        world.isNight = current?.isNight == true
         let mood = Mood(at: time, isNight: current?.isNight == true)
         world.mood = sleepAtNight && cuddlesAtNight && reason != .newYear ? mood : .awake
 
@@ -472,8 +482,15 @@ final class AppModel {
         switch event {
         case .puff(let place): if !isCovered(place) { BurstPanel.snow(at: place, amount: 14) }
         case .confetti(let place): if let occasion, !isCovered(place) { BurstPanel.confetti(occasion, at: place) }
+        case .heart(let place): rise(SpriteImages.heart, at: place, speed: 9)
+        case .snore(let place): if !ProcessInfo.processInfo.isLowPowerModeEnabled { rise(SpriteImages.snore, at: place, speed: 5) }
         case .quack, .chatter, .munch: play(event)
         }
+    }
+
+    private func rise(_ image: CGImage, at place: CGPoint, speed: CGFloat) {
+        guard isVisible, !isCovered(place) else { return }
+        RisingPanel.show(image, pixel: 1.6 * size, at: place, speed: speed * 3 * size, overFullScreen: !hideInFullScreen)
     }
 
     private func play(_ event: Event) {
@@ -490,25 +507,21 @@ final class AppModel {
         /// - Parameter pixel: size of a sprite pixel for ducks of normal size.
         func show(
             _ id: Int, _ image: CGImage, pixel: CGFloat = 3, at feet: CGPoint, mirrored: Bool = false,
-            effect: CGImage? = nil, view: () -> NSView? = { nil }
+            shape: SpritePanel.Shape? = nil, view: () -> NSView? = { nil }
         ) {
             unused.remove(id)
             let panel = panels[id] ?? addPanel(SpritePanel(view()), id: id)
             if isCovered(feet) { return panel.orderOut(nil) }
-            panel.show(image, pixel: SpriteImages.crisp(pixel * size), feet: feet, mirrored: mirrored, effect: effect)
+            panel.show(image, pixel: SpriteImages.crisp(pixel * size), feet: feet, mirrored: mirrored, shape: shape)
         }
 
+        let breathes = !world.reducesMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
         for bread in world.bread { show(bread.id, SpriteImages.bread, pixel: 2, at: bread.body.feet) }
         for (index, duck) in world.ducks.enumerated() {
-            let effect: CGImage? =
-                switch duck.pose {
-                case .happy: SpriteImages.heart
-                case .sleep: SpriteImages.snore
-                default: nil
-                }
+            let shape = SpritePanel.Shape(
+                squash: duck.feel.squash + (breathes ? duck.breath : 0), lean: duck.feel.lean, swing: duck.feel.swing)
             show(
-                duck.id, look(index, duck.pose), pixel: duck.kind == .mama ? 3 : 2.5, at: duck.body.feet,
-                mirrored: duck.facesLeft, effect: effect
+                duck.id, look(index, duck), pixel: duck.pixel, at: feet(duck), mirrored: duck.facesLeft, shape: shape
             ) { DuckView(duck: duck.id, model: self) }
         }
         if let treat = world.treat {

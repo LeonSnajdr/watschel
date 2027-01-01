@@ -41,8 +41,9 @@ private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12, _ min
 
     @Test func nightBeginsLaterOnNewYear() {
         #expect(DayPhase(date(2026, 12, 31, 22), calendar: calendar).isNight)
-        let party = DayPhase(date(2026, 12, 31, 20), isLate: true, calendar: calendar)
-        #expect(DayPhase(date(2027, 1, 1, 0, 59), isLate: true, calendar: calendar) == party)
+        #expect(!DayPhase(date(2026, 12, 31, 23), isLate: true, calendar: calendar).isNight)
+        #expect(!DayPhase(date(2027, 1, 1, 0, 59), isLate: true, calendar: calendar).isNight)
+        #expect(!DayPhase(date(2027, 1, 1, 7), calendar: calendar).isNight)
         #expect(DayPhase(date(2027, 1, 1, 1), calendar: calendar).isNight)
     }
 
@@ -98,9 +99,9 @@ extension World {
         let places = world.ducks.filter { !$0.onBack }.map(\.body.x).sorted()
         #expect(zip(places, places.dropFirst()).allSatisfy { $1 - $0 > 20 })
 
-        world.sleeping = true
-        world.run(5)
-        #expect(world.ducks.allSatisfy { $0.pose == .sleep })
+        world.sleep()
+        world.run(12)
+        #expect(world.ducks.allSatisfy { $0.isAsleep })
         #expect(world.isCalm)
     }
 
@@ -157,10 +158,10 @@ extension World {
     @Test func yawnsWhenTired() {
         var world = family()
         var yawned = Set<Int>()
-        world.run(60) { for duck in $0.ducks where duck.pose == .yawn { yawned.insert(duck.id) } }
+        world.run(60) { for duck in $0.ducks where duck.yawn != nil { yawned.insert(duck.id) } }
         #expect(yawned.isEmpty)
         world.mood = .tired
-        world.run(120) { for duck in $0.ducks where duck.pose == .yawn { yawned.insert(duck.id) } }
+        world.run(120) { for duck in $0.ducks where duck.yawn != nil { yawned.insert(duck.id) } }
         #expect(yawned.count == 4)
     }
 }
@@ -347,7 +348,7 @@ extension World {
         world.buildSnowman()
         while world.ducks[0].state.isPush == false { world.run(0.1) }
         world.hasSnow = false
-        world.sleeping = true
+        world.sleep()
         world.run(10)
         #expect(world.isCalm)
     }
@@ -411,7 +412,7 @@ extension World {
             case 0: world.occasion = Occasion.allCases.randomElement(using: &random)
             case 1: world.occasion = nil
             case 2: world.mood = [.awake, .tired, .cuddly].randomElement(using: &random)!
-            case 3: world.sleeping.toggle()
+            case 3: world.sleeping ? world.wake() : world.sleep()
             case 4, 5: world.buildSnowman()
             case 6: world.throwSnowball(duck)
             case 7: world.hasSnow.toggle()
@@ -443,7 +444,7 @@ extension World {
             if let snowman = world.snowman { #expect(snowman.balls.count <= 3) }
         }
         for duck in world.ducks { world.drop(duck.id) }
-        world.sleeping = false
+        world.wake()
         world.run(40)
         #expect(world.ducks.allSatisfy { $0.body.platformID != nil || $0.state.isHop })
     }

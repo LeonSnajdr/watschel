@@ -66,9 +66,9 @@ public struct Snowball: Identifiable, Sendable {
 // MARK: Celebrating
 
 extension World {
-    mutating func moveTreat(_ dt: CGFloat) {
+    mutating func moveTreat(_ dt: CGFloat, _ elapsed: TimeInterval) {
         if treat != nil {
-            treat!.pause -= dt
+            treat!.pause -= elapsed
             if treat!.body.ride(platforms) == nil { treat!.body.fall(dt, platforms, maxSpeed: 500) }
         } else if let occasion, !sleeping, let mama = ducks.first, case .rest = mama.state,
             let platform = platforms.first(where: { $0.id == mama.body.platformID && $0.contains(mama.body.x) })
@@ -92,10 +92,8 @@ extension World {
     }
 
     private mutating func cheer(_ i: Int, _ seconds: CGFloat) {
-        switch ducks[i].state {
-        case .rest, .sleep, .happy, .walk, .yawn, .cheer: set(i, ducks[i].onBack ? .happy : .cheer, seconds)
-        case .hop, .fall, .held, .push: break
-        }
+        guard isFree(i) else { return }
+        ducks[i].onBack || reducesMotion ? smile(i, seconds) : set(i, .cheer, seconds)
     }
 }
 
@@ -130,17 +128,18 @@ extension World {
         snowmanPause = .random(in: 5400...9000, using: &random)
     }
 
-    mutating func build(_ dt: CGFloat) {
+    mutating func build(_ dt: CGFloat, _ elapsed: TimeInterval) {
         guard hasSnow else { return }
         guard snowman != nil else {
-            if mood == .awake, !sleeping, occasion == nil { snowmanPause -= dt }
+            if mood == .awake, !sleeping, occasion == nil { snowmanPause -= elapsed }
             if snowmanPause <= 0 { wantsSnowman = true }
             if sleeping || mood == .cuddly { wantsSnowman = false }
             if wantsSnowman { startSnowman() }
             return
         }
         guard let platform = snowman!.body.ride(platforms) else { return crumble() }
-        snowman!.age += dt
+        // Melting takes real time, building only as long as it can be seen.
+        snowman!.age += snowman!.isFinished ? elapsed : dt
         if snowman!.isFinished {
             if snowman!.age > Self.snowmanLifetime { crumble() }
             return
@@ -153,8 +152,6 @@ extension World {
         } else if let builder = snowman!.builder {
             guard let i = index(builder), canBuild(i, platform)
             else { return crumble() }
-            // Petted in between: carries on afterwards.
-            if case .happy = ducks[i].state, ducks[i].timer > 0 { return }
             snowman!.balls.last?.isPlaced == false ? push(i, dt, platform) : goToStart(i, platform)
         } else {
             chooseBuilder(platform)
@@ -214,6 +211,7 @@ extension World {
     /// The same window can have several edges, if another one is in front of it.
     private func canBuild(_ i: Int, _ platform: Platform) -> Bool {
         ducks[i].body.platformID == platform.id && platform.contains(ducks[i].body.x) && !ducks[i].stays
+            && !ducks[i].bed.isIn
     }
 
     private func halfWidth(_ i: Int) -> CGFloat { (ducks[i].kind == .mama ? 26 : 15) * scale }
@@ -278,8 +276,7 @@ extension World {
     /// - Parameter id: the duck that throws, nil for any.
     public mutating func throwSnowball(_ id: Int? = nil) {
         func canPlay(_ i: Int) -> Bool {
-            if case .sleep = ducks[i].state { return false }
-            return ducks[i].body.platformID != nil
+            ducks[i].body.platformID != nil && isFree(i)
         }
         let players = ducks.indices.filter(canPlay)
         guard hasSnow, snowballs.count < 3, let i = id.flatMap(index) ?? players.randomElement(using: &random) else {

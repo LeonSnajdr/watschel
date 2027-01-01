@@ -9,17 +9,14 @@ extension World {
     static let back = CGSize(width: 17, height: 20)
 
     /// Like `followMama`: false once the chick is in its place.
-    mutating func cuddle(_ i: Int, _ platform: Platform, with target: Platform) -> Bool {
+    mutating func cuddle(_ i: Int, _ platform: Platform, at place: CGFloat, on target: Platform) -> Bool {
         let mama = ducks[0]
         let x = ducks[i].body.x
-        let climbs = climbs(i)
-        if target == platform, climbs, isCarrying, abs(x - mama.body.x) < 110 * scale {
+        if target == platform, climbs(i), canClimb, abs(x - mama.body.x) < 110 * scale {
             hop(i, to: target, x: backX)
             ducks[i].onBack = true
             return true
         }
-
-        let place = climbs ? min(max(backX, target.minX), target.maxX) : cuddlePlace(i, on: target)
         if target != platform {
             run(i, from: platform, to: target, x: place)
             return true
@@ -35,10 +32,11 @@ extension World {
     }
 
     /// There is only room for the last one.
-    private func climbs(_ i: Int) -> Bool { i >= 2 && i == ducks.count - 1 }
+    func climbs(_ i: Int) -> Bool { i >= 2 && i == ducks.count - 1 }
 
     /// Left and right of mama in turns, all on one side if there is no room on the other.
-    private func cuddlePlace(_ i: Int, on platform: Platform) -> CGFloat {
+    func cuddlePlace(_ i: Int, on platform: Platform) -> CGFloat {
+        if climbs(i) { return min(max(backX, platform.minX), platform.maxX) }
         let mama = ducks[0].body.x
         var taken: [CGFloat: CGFloat] = [-1: 0, 1: 0]
         var place = mama
@@ -56,12 +54,21 @@ extension World {
     private var backX: CGFloat { ducks[0].body.x + (ducks[0].facesLeft ? 1 : -1) * Self.back.width * scale }
 
     /// Mama sits still and nobody is hungry.
-    private var isCarrying: Bool {
-        guard mood == .cuddly, bread.isEmpty, ducks[0].body.platformID != nil else { return false }
-        switch ducks[0].state {
-        case .rest, .sleep, .happy, .yawn: return true
-        case .walk, .hop, .fall, .held, .cheer, .push: return false
-        }
+    var isCarrying: Bool {
+        guard mood == .cuddly, bread.isEmpty, ducks[0].body.platformID != nil, ducks[0].feel.lift == 0,
+            case .rest = ducks[0].state
+        else { return false }
+        return true
+    }
+
+    /// Nobody climbs on somebody who still wobbles.
+    var canClimb: Bool { isCarrying && ducks[0].feel.isSettled }
+
+    /// The only way down from mama's back, also while still hopping there.
+    mutating func getOff(_ i: Int) {
+        ducks[i].onBack = false
+        ducks[i].body.letGo()
+        ducks[i].state = .fall
     }
 
     /// Keeps a chick on mama's back. Returns false when it has to get off.
@@ -72,11 +79,7 @@ extension World {
             ducks[i].facesLeft = ducks[0].facesLeft
         }
         ducks[i].body.y = platform.y + Self.back.height * scale
-        if !stays {
-            ducks[i].onBack = false
-            ducks[i].body.letGo()
-            ducks[i].state = .fall
-        }
+        if !stays { getOff(i) }
         return stays
     }
 }

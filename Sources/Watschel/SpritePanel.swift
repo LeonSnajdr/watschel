@@ -2,9 +2,23 @@ import AppKit
 
 /// A tiny transparent window that shows one duck or one piece of bread.
 final class SpritePanel: NSPanel {
+    /// How the picture is bent. Lengths are in sprite pixels.
+    struct Shape: Equatable {
+        var squash: CGFloat = 1
+        var lean: CGFloat = 0
+        var swing: CGFloat = 0
+    }
+
+    private struct Look: Equatable {
+        let image: CGImage
+        let pixel: CGFloat
+        let mirrored: Bool
+        let shape: Shape
+        let room: CGSize
+    }
+
     private let sprite = CALayer()
-    private let effect = CALayer()
-    private var shown: (image: CGImage, pixel: CGFloat, mirrored: Bool, effect: CGImage?)?
+    private var shown: Look?
 
     /// - Parameter view: what reacts to the mouse. Without it the mouse goes straight through.
     init(_ view: NSView? = nil) {
@@ -12,50 +26,59 @@ final class SpritePanel: NSPanel {
         level = .floating
         makeTransparent()
 
-        ignoresMouseEvents = view == nil
+        // Never set to false: macOS would then also keep clicks beside the duck, where nothing is drawn.
+        if view == nil { ignoresMouseEvents = true }
         let view = view ?? NSView()
         let root = CALayer()
         view.layer = root
         view.wantsLayer = true
         contentView = view
-        for layer in [sprite, effect] {
-            layer.magnificationFilter = .nearest
-            root.addSublayer(layer)
-        }
+        sprite.magnificationFilter = .nearest
+        // Everything turns and grows around the feet.
+        sprite.anchorPoint = CGPoint(x: 0.5, y: 0)
+        root.addSublayer(sprite)
     }
 
     /// - Parameters:
     ///   - pixel: size of one sprite pixel in points.
     ///   - feet: bottom centre of the sprite on screen.
-    func show(_ image: CGImage, pixel: CGFloat, feet: CGPoint, mirrored: Bool = false, effect effectImage: CGImage? = nil)
-    {
+    ///   - shape: for somebody who moves. Leaves room around the picture, so that nothing is cut off.
+    func show(_ image: CGImage, pixel: CGFloat, feet: CGPoint, mirrored: Bool = false, shape: Shape? = nil) {
         let size = CGSize(width: CGFloat(image.width) * pixel, height: CGFloat(image.height) * pixel)
-        let effectSize = effectImage.map { CGSize(width: CGFloat($0.width) * 2, height: CGFloat($0.height) * 2) } ?? .zero
+        let room = shape == nil ? CGSize.zero : CGSize(width: 12 * pixel, height: 9 * pixel)
+        let frame = CGSize(width: (size.width + 2 * room.width).rounded(.up), height: (size.height + room.height).rounded(.up))
 
-        if let shown, shown.image === image, shown.pixel == pixel, shown.mirrored == mirrored, shown.effect === effectImage {
-            // Same picture, at most the place changed.
-        } else {
-            shown = (image, pixel, mirrored, effectImage)
-            draw(image, size: size, mirrored: mirrored, effect: effectImage, effectSize: effectSize)
+        let look = Look(image: image, pixel: pixel, mirrored: mirrored, shape: shape ?? Shape(), room: room)
+        if look != shown {
+            shown = look
+            draw(look, size: size, feet: CGPoint(x: frame.width / 2, y: 0))
         }
 
-        let height = size.height + (effectImage == nil ? 0 : effectSize.height + 2)
-        let frame = CGRect(x: (feet.x - size.width / 2).rounded(), y: feet.y.rounded(), width: size.width.rounded(.up), height: height.rounded(.up))
-        if frame != self.frame { setFrame(frame, display: true) }
+        // Only moving is much cheaper than a new size.
+        let origin = CGPoint(x: (feet.x - frame.width / 2).rounded(), y: feet.y.rounded())
+        if frame != self.frame.size {
+            setFrame(CGRect(origin: origin, size: frame), display: true)
+        } else if origin != self.frame.origin {
+            setFrameOrigin(origin)
+        }
         if !isVisible { orderFrontRegardless() }
     }
 
-    private func draw(_ image: CGImage, size: CGSize, mirrored: Bool, effect effectImage: CGImage?, effectSize: CGSize) {
+    private func draw(_ look: Look, size: CGSize, feet: CGPoint) {
+        let shape = look.shape
+        // Wider when squashed, thinner when stretched.
+        let wide = 1 + (1 - shape.squash) * (shape.squash < 1 ? 0.75 : 0.5)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        sprite.contents = image
-        sprite.setAffineTransform(.identity)
-        sprite.frame = CGRect(origin: .zero, size: size)
-        sprite.setAffineTransform(CGAffineTransform(scaleX: mirrored ? -1 : 1, y: 1))
-        effect.contents = effectImage
-        effect.frame = CGRect(
-            x: mirrored ? 0 : size.width - effectSize.width, y: size.height + 2,
-            width: effectSize.width, height: effectSize.height)
+        sprite.contents = look.image
+        sprite.bounds.size = size
+        sprite.position = feet
+        // Mirror, squash, then lean.
+        sprite.setAffineTransform(
+            CGAffineTransform(
+                a: look.mirrored ? -wide : wide, b: 0,
+                c: (shape.lean - shape.swing) * look.pixel / size.height, d: shape.squash,
+                tx: shape.swing * look.pixel, ty: 0))
         CATransaction.commit()
     }
 }
@@ -96,8 +119,6 @@ final class DuckView: NSView {
         self.duck = duck
         self.model = model
         super.init(frame: .zero)
-        addTrackingArea(
-            NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     @available(*, unavailable)
@@ -105,14 +126,12 @@ final class DuckView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    override func mouseEntered(with event: NSEvent) { model.pet(duck, quietly: true) }
-
     override func mouseDown(with event: NSEvent) {
         // AppKit opens the context menu for control-click.
         if event.modifierFlags.contains(.control) { return super.mouseDown(with: event) }
-        guard let window else { return }
+        guard let feet = model.feet(duck) else { return }
         let mouse = NSEvent.mouseLocation
-        grip = CGPoint(x: mouse.x - window.frame.midX, y: mouse.y - window.frame.minY)
+        grip = CGPoint(x: mouse.x - feet.x, y: mouse.y - feet.y)
         carried = false
     }
 

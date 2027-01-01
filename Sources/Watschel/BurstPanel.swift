@@ -14,19 +14,8 @@ enum BurstPanel {
 
     private static func burst(_ images: [CGImage], at point: CGPoint, amount: Int, reach: CGFloat, seconds: Double) {
         guard !images.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        let panel = NSPanel(
-            contentRect: CGRect(x: point.x - reach, y: point.y - reach, width: 2 * reach, height: 2 * reach),
-            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.makeTransparent()
-        panel.ignoresMouseEvents = true
-        panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
-        panel.collectionBehavior = .everywhere(overFullScreen: true)
-        let root = CALayer()
-        let view = NSView()
-        view.layer = root
-        view.wantsLayer = true
-        panel.contentView = view
-        panel.orderFrontRegardless()
+        let (panel, root) = NSPanel.stage(
+            CGRect(x: point.x - reach, y: point.y - reach, width: 2 * reach, height: 2 * reach), overFullScreen: true)
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { panel.close() } }
@@ -61,6 +50,72 @@ enum BurstPanel {
     }
 }
 
+/// Hearts and dreams that rise slowly. Neighbours share a panel, because stroking makes many of them.
+@MainActor
+enum RisingPanel {
+    private static var open: [(panel: NSPanel, root: CALayer, count: Int)] = []
+
+    /// - Parameters:
+    ///   - pixel: size of a pixel of the image in points.
+    ///   - speed: points per second.
+    static func show(_ image: CGImage, pixel: CGFloat, at point: CGPoint, speed: CGFloat, overFullScreen: Bool) {
+        let seconds = Double.random(in: 1.3...1.8)
+        let height = speed * seconds * 0.75
+        let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let size = CGSize(width: CGFloat(image.width) * pixel, height: CGFloat(image.height) * pixel)
+        let path = CGRect(x: point.x, y: point.y, width: 0, height: height)
+            .insetBy(dx: -size.width - 4 * pixel, dy: -size.height)
+
+        if !open.contains(where: { $0.panel.frame.contains(path) }) {
+            let (panel, root) = NSPanel.stage(path.insetBy(dx: -40, dy: -40), overFullScreen: overFullScreen)
+            open.append((panel, root, 0))
+        }
+        let index = open.firstIndex { $0.panel.frame.contains(path) }!
+        let (panel, root, _) = open[index]
+        open[index].count += 1
+
+        let layer = CALayer()
+        layer.contents = image
+        layer.magnificationFilter = .nearest
+        layer.bounds.size = size
+        layer.opacity = 0
+        let start = CGPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)
+        layer.position = start
+        root.addSublayer(layer)
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated {
+                layer.removeFromSuperlayer()
+                guard let index = open.firstIndex(where: { $0.panel === panel }) else { return }
+                open[index].count -= 1
+                if open[index].count == 0 { open.remove(at: index).panel.close() }
+            }
+        }
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 1, 1, 0]
+        fade.keyTimes = [0, 0.08, 0.65, 1]
+        let group = CAAnimationGroup()
+        group.animations = [fade]
+        if !isStill {
+            let side = CGFloat.random(in: -1...1) * 4 * pixel
+            let rise = CAKeyframeAnimation(keyPath: "position")
+            rise.values = [(0, 0), (side, 0.4), (-side / 2, 0.75), (side / 2, 1)].map { x, y in
+                CGPoint(x: start.x + x, y: start.y + y * height)
+            }
+            rise.calculationMode = .cubic
+            let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+            pop.values = [0, 1.25, 1, 1]
+            pop.keyTimes = [0, 0.1, 0.18, 1]
+            group.animations! += [rise, pop]
+        }
+        group.duration = seconds
+        group.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 60, preferred: 30)
+        layer.add(group, forKey: nil)
+        CATransaction.commit()
+    }
+}
+
 extension NSPanel {
     /// Nothing but its content can be seen.
     func makeTransparent() {
@@ -70,5 +125,21 @@ extension NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         animationBehavior = .none
+    }
+    /// Above the ducks, for things the mouse does not notice.
+    static func stage(_ frame: CGRect, overFullScreen: Bool) -> (NSPanel, CALayer) {
+        let panel = NSPanel(
+            contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.makeTransparent()
+        panel.ignoresMouseEvents = true
+        panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
+        panel.collectionBehavior = .everywhere(overFullScreen: overFullScreen)
+        let root = CALayer()
+        let view = NSView()
+        view.layer = root
+        view.wantsLayer = true
+        panel.contentView = view
+        panel.orderFrontRegardless()
+        return (panel, root)
     }
 }

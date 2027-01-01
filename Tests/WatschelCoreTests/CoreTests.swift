@@ -155,20 +155,11 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
     @Test func sleepingFamilyGathersAndWakesForBread() {
         let edges = build([])
         var world = family(chicks: 3, on: edges)
-        world.sleeping = true
+        world.sleep()
         world.run(20, edges)
-        #expect(world.ducks.allSatisfy { $0.pose == .sleep })
+        #expect(world.ducks.allSatisfy { $0.isAsleep })
         world.feed()
         #expect(world.run(20, edges).contains(.munch))
-    }
-
-    @Test func everyClickQuacksButHoverDoesNot() {
-        var world = family(on: build([]))
-        world.pet(world.ducks[0].id, quietly: true)
-        #expect(world.ducks[0].pose == .happy)
-        #expect(world.tick(0.03, platforms: build([])) == [])
-        world.pet(world.ducks[0].id)
-        #expect(world.tick(0.03, platforms: build([])) == [.quack(.mama)])
     }
 
     @Test func hopsBackToEdgeUnlessTooFarBelow() {
@@ -182,11 +173,37 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         }
     }
 
-    @Test func hoverDoesNotEndNap() {
+    @Test func pettingFromTheMenuDoesNotEndNap() {
         var world = family(on: build([]))
         world.nap(world.ducks[0].id)
-        world.pet(world.ducks[0].id, quietly: true)
-        #expect(world.ducks[0].pose == .sleep)
+        world.run(10, build([]))
+        world.pet(world.ducks[0].id)
+        let events = world.run(5, build([]))
+        #expect(world.ducks[0].isAsleep)
+        #expect(!events.contains(.quack(.mama)))
+    }
+
+    /// Ducks behind a full-screen film are only looked at once a second.
+    @Test(arguments: [1.0 / 60, 1.0 / 10, 1]) func napsLastTwoMinutesAtAnyRate(step: Double) {
+        var world = family(on: build([]))
+        world.nap(world.ducks[0].id)
+        for _ in 0..<Int(115 / step) { _ = world.tick(step, platforms: build([])) }
+        #expect(world.ducks[0].isAsleep)
+        for _ in 0..<Int(8 / step) { _ = world.tick(step, platforms: build([])) }
+        #expect(!world.ducks[0].isAsleep)
+    }
+
+    @Test func napSurvivesCarrying() {
+        var world = family(on: build([]))
+        world.nap(world.ducks[0].id)
+        world.run(10, build([]))
+        for i in 0..<60 {
+            world.hold(world.ducks[0].id, x: 400 + CGFloat(i), y: 80 + CGFloat(i))
+            world.run(1.0 / 30, build([]))
+        }
+        world.drop(world.ducks[0].id)
+        world.run(5, build([]))
+        #expect(world.ducks[0].isAsleep)
     }
 
     @Test func nappingMamaWakesForBread() {
@@ -198,9 +215,9 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
 
     @Test func wakesRightAfterFallingAsleep() {
         var world = family(on: build([]))
-        world.sleeping = true
+        world.sleep()
         world.run(0.1, build([]))
-        world.sleeping = false
+        world.wake()
         world.run(0.1, build([]))
         #expect(world.ducks[0].pose != .sleep)
     }
@@ -224,7 +241,7 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         world.setStays(world.ducks[0].id, true)
         world.hold(world.ducks[0].id, x: x, y: 100)
         world.drop(world.ducks[0].id)
-        world.sleeping = sleeping
+        if sleeping { world.sleep() }
         world.run(30, build([]))
         let places = world.ducks.map(\.body.x).sorted()
         #expect(zip(places, places.dropFirst()).allSatisfy { $1 - $0 > 10 })
@@ -238,21 +255,6 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
             world.feed(world.ducks[0].id, pieces: 1)
             #expect(world.run(5, floor).contains(.munch))
         }
-    }
-
-    @Test func nightsAreNoticedAfterwards() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
-        func phase(_ day: Int, _ hour: Int) -> DayPhase {
-            let date = calendar.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour))!
-            return DayPhase(date, calendar: calendar)
-        }
-        #expect(phase(1, 23) == phase(2, 3))
-        #expect(phase(1, 23).isNight)
-        #expect(!phase(2, 7).isNight)
-        // The Mac slept from one evening to the next morning or night.
-        #expect(phase(1, 21) != phase(2, 8))
-        #expect(phase(1, 23) != phase(2, 23))
     }
 
     @Test func calmMeansNothingMoves() {
@@ -304,10 +306,10 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
 }
 
 @Suite struct SpriteTests {
-    @Test(arguments: [Kind.mama, .chick], [Pose.stand, .step, .sit, .sleep, .happy, .flap])
+    @Test(arguments: [Kind.mama, .chick], [Pose.stand, .step, .sit, .sleep, .happy, .flap, .yawn])
     func rowsHaveEqualLength(kind: Kind, pose: Pose) {
         let rows = Sprites.pixels(kind, pose)
         #expect(Set(rows.map(\.count)).count == 1)
-        #expect(Set(rows.joined()).isSubset(of: Set(".wsobdec")))
+        #expect(Set(rows.joined()).isSubset(of: Set(".wsobdecm")))
     }
 }
