@@ -83,7 +83,7 @@ public struct Snow: Sendable {
             switch duck.state {
             case .walk, .push:
                 let foot: CGFloat = Int(duck.steps / 0.2) % 2 == 0 ? 6 : -6
-                press(id, duck.body.x + foot * world.scale, 3 * world.scale, to: Self.step)
+                press(id, duck.body.x + foot * world.scale, 4 * world.scale, to: Self.step)
             default:
                 press(id, duck.body.x, (duck.kind == .mama ? 18 : 12) * world.scale, to: 3)
             }
@@ -141,9 +141,9 @@ public struct Snow: Sendable {
         )
     }
 
-    /// Gentle waves, flat towards both ends.
+    /// Gentle waves, flat towards both ends and nothing on the round corners of a window.
     private static func limit(_ i: Int, of count: Int) -> CGFloat {
         let waves = 9 + 2 * sin(Double(i) * 0.13) + 1.5 * sin(Double(i) * 0.31 + 1)
-        return CGFloat(waves) * min(1, CGFloat(i + 1) / 5, CGFloat(count - i) / 5)
+        return CGFloat(waves) * min(1, max(CGFloat(i - 3) / 5, 0), max(CGFloat(count - 4 - i) / 5, 0))
     }
 }

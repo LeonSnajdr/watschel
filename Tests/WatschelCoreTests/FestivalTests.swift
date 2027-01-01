@@ -244,6 +244,8 @@ extension World {
         while world.snowman?.isFinished != true, seconds < 120 { world.run(1); seconds += 1 }
         #expect(world.snowman?.isFinished == true)
         #expect(world.snowman?.balls.map(\.radius) == [5, 4, 3])
+        // Nobody hides it.
+        #expect(world.ducks.allSatisfy { abs($0.body.x - world.snowman!.body.x) > 30 })
         world.run(10)
         #expect(world.isCalm || world.ducks.contains { if case .walk = $0.state { true } else { false } })
         world.run(1900)

@@ -224,7 +224,8 @@ extension World {
         ducks[i].body.land(on: platform, x: snowman!.body.x + side * (distance + behind))
 
         guard distance <= end else { return }
-        set(i, .rest, 1.5)
+        // One step back, so that nobody stands in front of it.
+        set(i, .walk(to: ducks[i].body.x + side * 30 * scale, hurry: false), 0)
         snowman!.builder = nil
         snowman!.age = 0
         if number > 0 { snowman!.lifting = 0 }

@@ -316,6 +316,8 @@ public struct World: Sendable {
         guard let target = platforms.first(where: { $0.id == mamaPlatform && $0.contains(mama.body.x) })
         else { return false }
 
+        // Everybody watches the snowman grow from where they are.
+        if target == platform, snowman?.isFinished == false { return false }
         if mood == .cuddly { return cuddle(i, platform, with: target) }
 
         // Behind mama, or in front of her if there is no room. Closer together on short edges.

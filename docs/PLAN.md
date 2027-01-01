@@ -21,16 +21,23 @@ Sources/WatschelCore/    pure Swift, no AppKit, unit tested
   Sprites.swift          pixel grids, poses, colours
   Clothes.swift          pieces, seasons, outfits
   HSV.swift              colour mixing
-  DayPhase.swift         which day or night it is
+  DayPhase.swift         which day or night it is, how sleepy the ducks are
+  Occasion.swift         special days of the user, New Year's Eve
+  Snow.swift             snow on windows, in columns
   Platforms.swift        visible top edges from the window list
   Body.swift             position on a platform, falling, riding along
   World.swift            ducks, bread, sleep, tick(dt)
+  Cuddling.swift         chicks close to mama in the evening
+  Playing.swift          cake, snowman, snowballs
 Sources/Watschel/
   WatschelApp.swift      @main, windows, opening shared clothes
   Menus.swift            status and context menu with round buttons
   Draft.swift            piece being painted, survives quitting
   SharedPiece.swift      .watschel file for sharing a piece
-  Weather.swift          snow, petals, leaves, butterflies
+  Weather.swift          snow, petals, leaves, butterflies, confetti, fireworks
+  SnowLayer.swift        shows the snow on windows, wiped by the mouse
+  BurstPanel.swift       snow and confetti that fly up once
+  Clock.swift            the time, `-now 2026-12-31T23:50` starts the app at another one
   AppModel.swift         settings (UserDefaults), timer, connects world and panels
   WindowList.swift       CGWindowListCopyWindowInfo -> windows, full-screen apps
   SpritePanel.swift      small transparent NSPanel per duck/bread, mouse and right-click
@@ -56,6 +63,8 @@ Tests/WatschelCoreTests/
 11. **Clothes** are 14×16 cells placed relative to the head, so one drawing fits every pose, mama and chicks. Two slots, head and neck. Each duck wears the season's clothes unless something else is chosen. Shared files are validated before they are added.
 12. **Seasons** follow the calendar month. Weather is one click-through panel per screen moved by Core Animation, off with Reduce Motion. `-month 4` as launch argument shows another month.
 13. **Glass:** `glassEffect` on macOS 26 and newer, plain round shapes before. Controls keep their place, hovering and morphing only change the drawing.
+14. **Special days** live only in the settings of the Mac. They replace the hat and the weather, and mama gets a cake or flowers. On New Year's Eve the night begins at 1:00.
+15. **Snow on windows** needs no permission: the mouse position is read while the loop runs, clicks always go to the window below. None beside the Dock, whose width is unknown. Ducks build a snowman every few hours or from the menu.
 
 ## Milestones
 
@@ -66,7 +75,7 @@ Tests/WatschelCoreTests/
 
 ## Not in 1.0
 
-Pond, notes, snow lying on window edges, localisation (German only), analytics, plugin systems, protocols with a single implementation.
+Pond, notes, rainy days, localisation (German only), analytics, plugin systems, protocols with a single implementation.
 
 ## Risks
 
