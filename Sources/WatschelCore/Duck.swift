@@ -31,6 +31,8 @@ public struct Duck: Identifiable, Sendable {
     /// Seconds left in the current state, or progress of a hop.
     var timer: CGFloat = 0
     var steps: CGFloat = 0
+    /// For people who asked macOS for less motion.
+    var isStill = false
 
     /// Seconds since the world began. All deadlines are compared with it.
     var time: TimeInterval = 0
@@ -64,7 +66,7 @@ public struct Duck: Identifiable, Sendable {
         let hidden = Int((feel.tuck * CGFloat(Pose.feet(kind))).rounded())
         switch state {
         case .rest, .dizzy, .tipped: pose.legs = hidden == 0 ? .stand : .tucked(hidden)
-        case .fall, .held, .hop: pose.flaps = !isAsleep
+        case .fall, .held, .hop: pose.flaps = !isAsleep && abs(feel.tilt) < 0.3 && (isStill || Int(time * 11) % 2 == 0)
         case .cheer: pose.flaps = feel.liftSpeed > 0
         case .walk, .push: pose.legs = Int(steps / 0.2) % 2 == 0 ? .stand : .step
         }

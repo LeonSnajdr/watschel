@@ -68,7 +68,8 @@ extension World {
     }
 
     fileprivate mutating func click(_ i: Int) -> [Event] {
-        #expect(press(ducks[i].id))
+        let isPressed = press(ducks[i].id)
+        #expect(isPressed)
         let events = run(0.06, rate: 60)
         release(ducks[i].id)
         return events + run(0.1, rate: 60)
@@ -304,6 +305,73 @@ private func isQuack(_ event: Event) -> Bool { if case .quack = event { true } e
             }
             last = world.ducks
         }
+    }
+}
+
+@Suite struct CarryingTests {
+    /// Mama falls asleep, is lifted and let go. Returns the world as soon as she lies there again.
+    private func drop(from height: CGFloat, asleep: Bool = true) -> World {
+        var world = family(0)
+        if asleep {
+            world.isNight = true
+            world.run(20)
+        }
+        for i in 0...20 {
+            world.hold(world.ducks[0].id, x: 700, y: 70 + height * CGFloat(i) / 20)
+            world.run(0.05)
+        }
+        world.drop(world.ducks[0].id)
+        world.run(2.5)
+        #expect(world.ducks[0].body.platformID == -1)
+        return world
+    }
+
+    @Test func onlyAHighFallWakes() {
+        #expect(drop(from: 200).ducks[0].isAsleep)
+        #expect(!drop(from: 300).ducks[0].isAsleep)
+    }
+
+    @Test func floatingDownDoesNotWake() {
+        var world = family(0)
+        world.isNight = true
+        world.run(20)
+        world.put(world.ducks[0].id, at: CGPoint(x: 700, y: 800))
+        world.run(10)
+        #expect(world.ducks[0].isAsleep)
+    }
+
+    /// A window that closes below somebody who sleeps.
+    @Test func losingTheWindowDoesNotWake() {
+        let window = Platform(id: 5, minX: 500, maxX: 900, y: 600, originX: 476)
+        var world = family(0)
+        world.put(world.ducks[0].id, at: CGPoint(x: 700, y: 610))
+        world.isNight = true
+        for _ in 0..<600 { _ = world.tick(1.0 / 30, platforms: floor + [window]) }
+        #expect(world.ducks[0].body.platformID == 5 && world.ducks[0].isAsleep)
+        world.run(8)
+        #expect(world.ducks[0].body.platformID == -1 && world.ducks[0].isAsleep)
+    }
+
+    @Test func feetSwingAndKick() {
+        var world = family(0)
+        for i in 0..<30 {
+            world.hold(world.ducks[0].id, x: 700 + CGFloat(i) * 8, y: 200)
+            _ = world.tick(1.0 / 60, platforms: floor)
+        }
+        #expect(world.ducks[0].feel.swing < -0.5)
+        #expect(world.ducks[0].tipping != nil)
+        world.drop(world.ducks[0].id)
+        let events = world.run(3)
+        #expect(events.contains { if case .dust = $0 { true } else { false } })
+        #expect(world.ducks[0].tipping == nil)
+    }
+
+    @Test func caughtInTheAir() {
+        var world = family(0)
+        world.put(world.ducks[0].id, at: CGPoint(x: 700, y: 600))
+        world.run(0.2)
+        let isPressed = world.press(world.ducks[0].id)
+        #expect(!isPressed)
     }
 }
 

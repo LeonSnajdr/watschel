@@ -83,7 +83,7 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         #expect(world.ducks[0].body.y == 480)
 
         world.run(0.2, build([]))
-        #expect(world.ducks[0].pose == .flap)
+        #expect(world.ducks[0].body.platformID == nil)
         world.run(5, build([]))
         #expect(world.ducks[0].body.y == 70)
     }
@@ -99,7 +99,7 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         var world = family(on: build([]))
         world.call(toFloor: -1)
         _ = world.tick(50_000, platforms: build([]))
-        #expect(world.ducks[0].pose == .flap, "still in the middle of the hop")
+        #expect(world.ducks[0].body.platformID == nil, "still in the middle of the hop")
     }
 
     @Test func returnsAfterDisplayIsUnplugged() {
@@ -136,7 +136,7 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
             world.nap(world.ducks[0].id)
             let before = world.ducks
             world.run(1.0 / 30, edges)
-            for (old, new) in zip(before, world.ducks).dropFirst() where new.pose == .flap && !new.onBack {
+            for (old, new) in zip(before, world.ducks).dropFirst() where new.body.platformID == nil && !new.onBack {
                 #expect(abs(new.body.x - old.body.x) < 3, "only the last bit is hopped")
             }
         }

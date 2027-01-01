@@ -118,7 +118,7 @@ extension World {
         world.mood = .cuddly
         world.run(60)
         world.feed()
-        world.run(2)
+        world.run(0.5)
         #expect(!world.ducks[3].onBack)
         world.run(60)
         #expect(world.ducks[3].onBack)

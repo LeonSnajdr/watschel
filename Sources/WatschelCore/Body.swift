@@ -11,7 +11,9 @@ public struct Body: Sendable {
     /// The platform below the feet, nil while in the air.
     public internal(set) var platformID: Int?
     private var offset: CGFloat = 0
-    private var fallSpeed: CGFloat = 0
+    private(set) var fallSpeed: CGFloat = 0
+    /// Where the mouse let go of it. Only that counts as a drop, not hopping or a window that disappears.
+    var droppedFrom: CGFloat?
 
     init(x: CGFloat, y: CGFloat) {
         self.x = x
@@ -48,8 +50,8 @@ public struct Body: Sendable {
         (floor.distance(to: x) + max(floor.y - y, 0), -floor.y)
     }
 
-    mutating func fall(_ dt: CGFloat, _ platforms: [Platform], maxSpeed: CGFloat) {
-        fallSpeed = min(fallSpeed + 900 * dt, maxSpeed)
+    mutating func fall(_ dt: CGFloat, _ platforms: [Platform], maxSpeed: CGFloat, gravity: CGFloat = 900) {
+        fallSpeed = min(fallSpeed + gravity * dt, maxSpeed)
         let nextY = y - fallSpeed * dt
         let below = platforms.filter { $0.contains(x) && $0.y <= y }
         if let target = below.max(by: { $0.y < $1.y }) {

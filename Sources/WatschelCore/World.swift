@@ -118,11 +118,26 @@ public struct World: Sendable {
         if stays, case .walk = ducks[i].state { set(i, .rest, 2) }
     }
 
+    /// Lets a duck float down from somewhere.
+    public mutating func put(_ id: Int, at place: CGPoint) {
+        guard let i = index(id) else { return }
+        ducks[i].body = Body(x: place.x, y: place.y)
+        ducks[i].state = .fall
+    }
+
     /// Moves a duck with the mouse. `x`, `y` is where its feet are.
     public mutating func hold(_ id: Int, x: CGFloat, y: CGFloat) {
         guard let i = index(id) else { return }
+        if case .held = ducks[i].state {
+            // The feet stay behind.
+            let way = (x - ducks[i].body.x) / (ducks[i].pixel * scale)
+            ducks[i].feel.swingSpeed -= min(max(way, -5), 5) * 3.4
+        } else {
+            ducks[i].feel.squashSpeed += 3.5
+            ducks[i].touch = Touch()
+            if case .tipped = ducks[i].state { ducks[i].feel.joy = max(ducks[i].feel.joy, 0.6) }
+        }
         ducks[i].state = .held
-        ducks[i].touch.isPressed = false
         ducks[i].onBack = false
         ducks[i].feel.lift = 0
         ducks[i].feel.liftSpeed = 0
@@ -139,7 +154,8 @@ public struct World: Sendable {
         let edge = platforms
             .filter { $0.id > 0 && $0.contains(body.x) && $0.y > body.y && $0.y - body.y < 250 }
             .min { $0.y < $1.y }
-        if let edge { hop(i, to: edge, x: body.x) }
+        if let edge { return hop(i, to: edge, x: body.x) }
+        ducks[i].body.droppedFrom = body.y
     }
 
     /// Drops bread around one duck, by default mama.
@@ -214,8 +230,11 @@ public struct World: Sendable {
             fly(i, dt, from: from, to: id, x: x)
             return
         case .fall:
-            ducks[i].body.fall(dt, platforms, maxSpeed: 170 * scale)
-            if ducks[i].body.platformID != nil { set(i, .rest, .random(in: 0.5...1.5, using: &random)) }
+            let isDropped = ducks[i].body.droppedFrom != nil
+            ducks[i].body.fall(
+                dt, platforms, maxSpeed: (isDropped ? 1400 : 170) * scale,
+                gravity: isDropped ? Feel.gravity * ducks[i].pixel * scale : 900)
+            if ducks[i].body.platformID != nil { land(i) }
             return
         case .rest, .walk, .cheer, .push, .dizzy, .tipped:
             break
@@ -258,6 +277,19 @@ public struct World: Sendable {
         if ducks[i].timer <= 0 { decide(i, platform) }
     }
 
+    private static let startlingHeight: CGFloat = 250
+
+    private mutating func land(_ i: Int) {
+        let pixel = ducks[i].pixel * scale
+        ducks[i].feel.squashSpeed -= 4
+        set(i, .rest, .random(in: 0.5...1.5, using: &random))
+        guard let start = ducks[i].body.droppedFrom else { return }
+        ducks[i].body.droppedFrom = nil
+        let height = start - ducks[i].body.y
+        if height > 6 * pixel { events.append(.dust(ducks[i].body.feet)) }
+        if height > Self.startlingHeight, ducks[i].feel.sleepiness > 0.3 { startle(i) }
+    }
+
     /// Everything about the looks that goes on in every state.
     private mutating func settle(_ i: Int, _ dt: CGFloat) {
         let duck = ducks[i]
@@ -272,9 +304,14 @@ public struct World: Sendable {
         }
         ducks[i].feel.tuck = min(max(duck.feel.tuck + (sits ? 8 : -8) * dt, 0), 1)
 
+        ducks[i].isStill = reducesMotion
         guard !reducesMotion else { return ducks[i].feel.freeze() }
         var goal = Feel.Goal()
-        if duck.touch.isPressed {
+        if case .held = duck.state {
+            goal.squash = 1.09
+            goal.kick = duck.isAsleep ? 0 : 0.8
+            goal.tiltDamping = 15
+        } else if duck.touch.isPressed {
             goal.squash = 0.6
         } else if case .dizzy = duck.state {
             goal.squash = 0.9
@@ -283,6 +320,7 @@ public struct World: Sendable {
         } else if duck.isStroked {
             goal.squash = 0.95 - 0.12 * duck.feel.joy
         }
+        if duck.isAsleep { goal.swingDamping = 3.5 }
         if let yawn = duck.yawn, !duck.touch.isPressed { goal.squash += 0.09 * sin(yawn * .pi) }
         let z = duck.feel.sleepiness
         let nods = duck.bed.isIn && z > 0.25 && z < 0.75
@@ -430,6 +468,7 @@ public struct World: Sendable {
         let goal = min(max(x, platform.minX), platform.maxX)
         ducks[i].facesLeft = goal < from.x
         ducks[i].body.letGo()
+        ducks[i].body.droppedFrom = nil
         // Relative to the window, so the duck still lands on it if it moves meanwhile.
         set(i, .hop(from: from, platform: platform.id, x: goal - platform.originX), 0)
     }
@@ -447,6 +486,7 @@ public struct World: Sendable {
         if t >= 1 {
             ducks[i].body.land(on: target, x: target.originX + x)
             ducks[i].body.y = goal
+            ducks[i].feel.squashSpeed -= 3
             set(i, .rest, .random(in: 1...3, using: &random))
         } else {
             ducks[i].body.x = from.x + (target.originX + x - from.x) * t

@@ -373,8 +373,7 @@ final class AppModel {
             // Let them fall in from the top of the main screen.
             let area = NSScreen.screens.first?.visibleFrame ?? .zero
             for (i, duck) in world.ducks.enumerated() {
-                world.hold(duck.id, x: area.midX - CGFloat(i) * 40, y: area.maxY - 80)
-                world.drop(duck.id)
+                world.put(duck.id, at: CGPoint(x: area.midX - CGFloat(i) * 40, y: area.maxY - 80))
             }
         }
         lastTick = ProcessInfo.processInfo.systemUptime
