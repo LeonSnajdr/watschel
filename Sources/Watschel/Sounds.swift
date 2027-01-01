@@ -6,12 +6,13 @@ final class Sounds {
     private var players: [String: AVAudioPlayer] = [:]
 
     func play(_ event: Event, volume: Float) {
-        let name =
-            switch event {
-            case .quack(.mama), .chatter(.mama): "quack\(Int.random(in: 1...2))"
-            case .quack(.chick), .chatter(.chick): "peep\(Int.random(in: 1...2))"
-            case .munch: "munch"
-            }
+        let name: String
+        switch event {
+        case .quack(.mama), .chatter(.mama): name = "quack\(Int.random(in: 1...2))"
+        case .quack(.chick), .chatter(.chick): name = "peep\(Int.random(in: 1...2))"
+        case .munch: name = "munch"
+        case .puff, .confetti: return
+        }
         guard let player = player(name) else { return }
         player.volume = volume
         player.currentTime = 0

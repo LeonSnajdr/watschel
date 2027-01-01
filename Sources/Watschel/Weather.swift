@@ -2,18 +2,30 @@ import AppKit
 import SwiftUI
 import WatschelCore
 
-/// Snow, petals, leaves and butterflies. Core Animation moves everything, so this costs no work per frame.
+/// What can be seen in the air.
+struct Sky: Equatable {
+    enum Fall: Equatable {
+        case season(Season)
+        case occasion(Occasion)
+    }
+
+    var fall: Fall
+    var hasFireworks = false
+}
+
+/// Snow, petals, leaves, butterflies, confetti and fireworks. Core Animation moves everything, so this costs no work per frame.
 final class WeatherView: NSView {
-    private let season: Season
+    private let sky: Sky
     private let amount: CGFloat
     private var particles: [CALayer] = []
-    private var butterflies: Task<Void, Never>?
+    /// Butterflies or fireworks.
+    private var visitors: Task<Void, Never>?
     /// Slow enough for pixel art and easy on the battery.
     private static let frameRate = CAFrameRateRange(minimum: 10, maximum: 20, preferred: 15)
 
     /// - Parameter amount: 1 is a little, more is denser.
-    init(season: Season, amount: CGFloat) {
-        self.season = season
+    init(sky: Sky, amount: CGFloat) {
+        self.sky = sky
         self.amount = amount
         super.init(frame: .zero)
         layer = CALayer()
@@ -34,16 +46,17 @@ final class WeatherView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        butterflies?.cancel()
-        butterflies = nil
-        guard window != nil, season == .spring || season == .summer else { return }
-        butterflies = Task { [weak self] in
+        visitors?.cancel()
+        visitors = nil
+        let hasFireworks = sky.hasFireworks
+        guard window != nil, hasFireworks || sky.fall == .season(.spring) || sky.fall == .season(.summer) else { return }
+        visitors = Task { [weak self] in
             var pause = 2.0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(pause))
                 guard !Task.isCancelled, let self else { return }
-                if window?.occlusionState.contains(.visible) == true { flyButterfly() }
-                pause = .random(in: 25...60) / amount
+                if window?.occlusionState.contains(.visible) == true { hasFireworks ? launchRocket() : flyButterfly() }
+                pause = hasFireworks ? .random(in: 1.5...5) : .random(in: 25...60) / amount
             }
         }
     }
@@ -51,7 +64,7 @@ final class WeatherView: NSView {
     private func setUpParticles() {
         particles.forEach { $0.removeFromSuperlayer() }
         particles = []
-        let images = SpriteImages.particles(season)
+        let images = SpriteImages.particles(sky.fall)
         guard !images.isEmpty, bounds.width > 0, bounds.height > 0 else { return }
 
         // About 14 on a laptop screen.
@@ -75,7 +88,7 @@ final class WeatherView: NSView {
                     x: x + side * swing, y: bounds.height + 12 - (bounds.height + 24) * CGFloat(step) / CGFloat(steps))
             }
             fall.calculationMode = .cubic
-            fall.duration = Double(bounds.height / .random(in: 16...34)) * (season == .autumn ? 0.7 : 1)
+            fall.duration = Double(bounds.height / .random(in: 16...34)) * (sky.fall == .season(.autumn) ? 0.7 : 1)
             fall.timeOffset = .random(in: 0...fall.duration)
             fall.repeatCount = .infinity
             fall.preferredFrameRateRange = Self.frameRate
@@ -83,6 +96,57 @@ final class WeatherView: NSView {
             particle.add(fall, forKey: "fall")
             layer?.addSublayer(particle)
             particles.append(particle)
+        }
+    }
+
+    /// Rises from the ground and bursts into pixels.
+    private func launchRocket() {
+        guard bounds.width > 200, bounds.height > 300 else { return }
+        let start = CGPoint(x: .random(in: 100...bounds.width - 100), y: 0)
+        let top = CGPoint(x: start.x + .random(in: -40...40), y: bounds.height * .random(in: 0.6...0.88))
+        let rise = 0.9
+        var sparks: [CALayer] = []
+        let now = layer?.convertTime(CACurrentMediaTime(), from: nil) ?? 0
+
+        func spark(_ size: CGFloat, _ color: Int, _ move: CABasicAnimation, _ seconds: Double, after: Double) {
+            let spark = CALayer()
+            spark.backgroundColor = CGColor(
+                red: CGFloat(color >> 16 & 0xFF) / 255, green: CGFloat(color >> 8 & 0xFF) / 255,
+                blue: CGFloat(color & 0xFF) / 255, alpha: 1)
+            spark.bounds.size = CGSize(width: size, height: size)
+            spark.opacity = 0
+            layer?.addSublayer(spark)
+            sparks.append(spark)
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [1, 1, 0]
+            fade.keyTimes = [0, 0.5, 1]
+            let group = CAAnimationGroup()
+            group.animations = [move, fade]
+            group.duration = seconds
+            group.beginTime = now + after
+            group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            group.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
+            spark.add(group, forKey: nil)
+        }
+        func move(from: CGPoint, to: CGPoint) -> CABasicAnimation {
+            let move = CABasicAnimation(keyPath: "position")
+            move.fromValue = from
+            move.toValue = to
+            return move
+        }
+
+        spark(4, 0xFFE9A8, move(from: start, to: top), rise, after: 0)
+        let color = SpriteImages.confettiColors.randomElement()!
+        let radius = CGFloat.random(in: 60...110)
+        for i in 0..<32 {
+            let angle = CGFloat(i % 16) * .pi / 8 + (i < 16 ? 0 : .pi / 16)
+            let reach = radius * (i < 16 ? 1 : 0.55)
+            let end = CGPoint(x: top.x + cos(angle) * reach, y: top.y + sin(angle) * reach - 18)
+            spark(4, i % 2 == 0 ? color : 0xFFF3C4, move(from: top, to: end), 1.4, after: rise)
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(rise + 1.6))
+            sparks.forEach { $0.removeFromSuperlayer() }
         }
     }
 
@@ -124,7 +188,7 @@ final class WeatherView: NSView {
 struct WeatherScene: NSViewRepresentable {
     let season: Season
 
-    func makeNSView(context: Context) -> WeatherView { WeatherView(season: season, amount: 1) }
+    func makeNSView(context: Context) -> WeatherView { WeatherView(sky: Sky(fall: .season(season)), amount: 1) }
     func updateNSView(_ view: WeatherView, context: Context) {}
 }
 
@@ -133,22 +197,17 @@ struct WeatherScene: NSViewRepresentable {
 final class WeatherPanels {
     private var panels: [NSPanel] = []
 
-    func show(_ season: Season, amount: CGFloat, overFullScreen: Bool) {
+    func show(_ sky: Sky, amount: CGFloat, overFullScreen: Bool) {
         hide()
         panels = NSScreen.screens.map { screen in
             let panel = NSPanel(
                 contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
                 defer: false)
             panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue - 1)
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.hidesOnDeactivate = false
+            panel.makeTransparent()
             panel.ignoresMouseEvents = true
-            panel.isReleasedWhenClosed = false
-            panel.animationBehavior = .none
             panel.collectionBehavior = .everywhere(overFullScreen: overFullScreen)
-            panel.contentView = WeatherView(season: season, amount: amount)
+            panel.contentView = WeatherView(sky: sky, amount: amount)
             panel.setFrame(screen.frame, display: true)
             panel.orderFrontRegardless()
             return panel

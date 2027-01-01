@@ -70,7 +70,60 @@ enum SpriteImages {
         return image((0..<Piece.rows.count).map { row in Array(piece.cells[row * width..<(row + 1) * width]) })
     }
 
-    static func particles(_ season: Season) -> [CGImage] {
+    private static let party: [Character: Int] = [
+        "p": 0xF48FB1, "b": 0x5AA9E6, "y": 0xF4CF58, "g": 0x63A557, "r": 0xE8853A,
+    ]
+    static let confettiColors = Array(party.values.sorted())
+
+    private static let cakeColors: [Character: Int] = [
+        "k": 0xE8853A, "K": 0xF4CF58, "v": 0xFFF8EC, "p": 0xF48FB1, "n": 0x9A6234, "w": 0xD9DEE8,
+    ]
+    private static let cakes = [false, true].map { image(Sprites.cake(isLit: $0), cakeColors) }
+    private static let bouquet = image(
+        Sprites.bouquet, ["p": 0xF48FB1, "r": 0xD8434E, "y": 0xF4CF58, "g": 0x63A557, "v": 0xFFF8EC])
+
+    static func treat(_ treat: Treat) -> CGImage {
+        treat.occasion == .anniversary ? bouquet : cakes[treat.isLit ? 1 : 0]
+    }
+
+    private static let snowColors: [Character: Int] = [
+        "o": 0x9DB3CC, "s": 0xDCE8F4, "w": 0xFFFFFF, "k": 0x2F2B33, "c": 0xF58A2C, "b": 0x744521, "r": 0xD8434E,
+        "v": 0xFFF8EC,
+    ]
+    /// By radius.
+    static let snowballs = (0...5).map { image(Sprites.snowball(radius: $0), snowColors) }
+    static let snowman = image(Sprites.snowman, snowColors)
+
+    private static var garlands: [Int: CGImage] = [:]
+
+    static func garland(_ count: Int) -> CGImage {
+        if let known = garlands[count] { return known }
+        let garland = image(Sprites.garland(count), party)
+        garlands = [count: garland]
+        return garland
+    }
+
+    /// Snow on an edge: two pixels wide and one pixel high per step, two more below the edge.
+    static func snow(_ steps: [Int]) -> CGImage {
+        let height = (steps.max() ?? 0) + 2
+        return image(
+            (0..<height).map { y in
+                steps.flatMap { step -> [Int] in
+                    let color = step == 0 || height - y > step + 2 ? Piece.clear : y == height - 1 ? 0xD3E1F0 : 0xFFFFFF
+                    return [color, color]
+                }
+            })
+    }
+
+    static func particles(_ sky: Sky.Fall) -> [CGImage] {
+        switch sky {
+        case .season(let season): particles(season)
+        case .occasion(.anniversary): [image(Sprites.heart, ["h": 0xEC5F78]), image(Sprites.heart, ["h": 0xF9A7B8])]
+        case .occasion: confettiColors.map { image(Sprites.confetti, ["p": $0]) }
+        }
+    }
+
+    private static func particles(_ season: Season) -> [CGImage] {
         switch season {
         case .winter: [image(Sprites.flake, ["v": 0xFFFFFF]), image(Sprites.snow, ["v": 0xFFFFFF])]
         case .spring: [image(Sprites.petal, ["p": 0xF7B3C8, "d": 0xEC8FAC])]

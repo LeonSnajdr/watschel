@@ -3,11 +3,11 @@ public enum Kind: Sendable {
 }
 
 public enum Pose: Hashable, Sendable {
-    case stand, step, sit, sleep, happy, flap
+    case stand, step, sit, sleep, happy, flap, yawn
 }
 
 /// Pixel art as rows of colour keys, facing right.
-/// Ducks: `.` clear, `w` body, `s` shade, `o` outline, `b` beak, `d` dark beak, `e` eye, `c` cheek.
+/// Ducks: `.` clear, `w` body, `s` shade, `o` outline, `b` beak, `d` dark beak, `e` eye, `c` cheek, `m` mouth.
 public enum Sprites {
     public static func pixels(_ kind: Kind, _ pose: Pose) -> [[Character]] {
         let isMama = kind == .mama
@@ -31,6 +31,16 @@ public enum Sprites {
             rows.removeLast(isMama ? 2 : 1)
             rows[eyeY][eyeX] = "w"
             for x in eyeX - 1...eyeX + 1 { rows[eyeY + 1][x] = "e" }
+        case .yawn:
+            rows.removeLast(isMama ? 2 : 1)
+            rows[eyeY][eyeX] = "w"
+            for x in eyeX - 1...eyeX + 1 { rows[eyeY + 1][x] = "e" }
+            for x in rows[eyeY].indices where rows[eyeY][x] == "b" {
+                rows[eyeY - 1][x] = "b"
+                rows[eyeY][x] = "m"
+                rows[eyeY + 1][x] = "m"
+                rows[eyeY + 2][x] = "d"
+            }
         case .happy:
             rows.removeLast(isMama ? 2 : 1)
             rows[eyeY + 1][eyeX] = "w"
@@ -87,7 +97,7 @@ public enum Sprites {
             kind == .mama
             ? ["w": 0xFFFAF0, "s": 0xDCCFB8, "o": 0x6B5140]
             : ["w": 0xFFD95A, "s": 0xEEB437, "o": 0x8A5A1E]
-        return body.merging(["b": 0xF58A2C, "d": 0xD66D17, "e": 0x33241C, "c": 0xF9B0A0]) { first, _ in first }
+        return body.merging(["b": 0xF58A2C, "d": 0xD66D17, "e": 0x33241C, "c": 0xF9B0A0, "m": 0xA8433F]) { first, _ in first }
     }
 
     public static let bread: [[Character]] = """
@@ -120,6 +130,95 @@ public enum Sprites {
         pppprrpppp
         pppprrpppp
         """.split(separator: "\n").map(Array.init)
+
+    /// `k` and `K` flame, `w` candle and plate.
+    public static func cake(isLit: Bool) -> [[Character]] {
+        (isLit ? ["......K......", "......k......"] : [".............", "............."])
+            .map(Array.init) + cakeWithoutFlame
+    }
+
+    private static let cakeWithoutFlame: [[Character]] = """
+        ......v......
+        ......v......
+        ...ppppppp...
+        ..ppvpppvpp..
+        ..nnnnnnnnn..
+        .ppppppppppp.
+        .vppvppvppvp.
+        .nnnnnnnnnnn.
+        .nnnnnnnnnnn.
+        wwwwwwwwwwwww
+        """.split(separator: "\n").map(Array.init)
+
+    public static let bouquet: [[Character]] = """
+        ..p.r.p..
+        .pypryrp.
+        ..pryrp..
+        .ggprpgg.
+        ..ggggg..
+        ...vvv...
+        ..vpppv..
+        ...vvv...
+        ..vvvvv..
+        """.split(separator: "\n").map(Array.init)
+
+    /// `o` outline, `s` shade, `w` snow.
+    public static func snowball(radius: Int) -> [[Character]] {
+        (-radius...radius).map { y in
+            (-radius...radius).map { x in
+                let distance = Double(x * x + y * y).squareRoot()
+                if distance > Double(radius) + 0.3 { return "." }
+                if distance > Double(radius) - 0.75 { return radius > 1 ? "o" : "w" }
+                return Double(x + y) > Double(radius) * 0.55 || Double(y) > Double(radius) * 0.45 ? "s" : "w"
+            }
+        }
+    }
+
+    /// The finished snowman. Balls overlap by one pixel, like `Snowman.lift` stacks them.
+    public static let snowman: [[Character]] = {
+        let hat = 3
+        let middle = 8
+        let height = Snowman.lift(2) + 2 * Snowman.radii[2] + 1
+        var rows = [[Character]](repeating: [Character](repeating: ".", count: 2 * middle + 1), count: height + hat)
+        for (i, radius) in Snowman.radii.enumerated() {
+            for (y, row) in snowball(radius: radius).enumerated() {
+                let top = rows.count - Snowman.lift(i) - 2 * radius - 1
+                for (x, key) in row.enumerated() where key != "." { rows[top + y][middle - radius + x] = key }
+            }
+        }
+        func draw(_ row: Int, _ column: Int, _ art: String) {
+            for (i, key) in art.enumerated() where key != "." { rows[row][column + i] = key }
+        }
+        draw(0, middle, "v")
+        draw(1, middle - 2, "rrrrr")
+        draw(2, middle - 3, "rrrrrrr")
+        draw(3, middle - 3, "rrrrrrr")
+        draw(5, middle - 1, "k.k")
+        draw(7, middle, "ccc")
+        draw(12, middle, "k")
+        draw(15, middle, "k")
+        draw(10, 0, "b...............b")
+        draw(11, 0, ".b.............b.")
+        draw(12, 0, "..b...........b..")
+        draw(13, 0, "...b.........b...")
+        return rows
+    }()
+
+    /// Pennants on a string, for the top edge of a window.
+    public static func garland(_ count: Int) -> [[Character]] {
+        let colors: [Character] = ["p", "b", "y", "g", "r"]
+        var rows = [[Character]](repeating: [Character](repeating: ".", count: count * 7), count: 6)
+        for i in 0..<count {
+            let color = colors[i % colors.count]
+            let sag = [0, 1, 2, 1, 0][i % 5]
+            for (row, cells) in [0..<5, 0..<5, 1..<4, 2..<3].enumerated() {
+                for x in cells { rows[sag + row][i * 7 + 1 + x] = color }
+            }
+        }
+        return rows
+    }
+
+    public static let confetti: [[Character]] = [["p", "p"]]
 
     public static let flake: [[Character]] = [Array(".v."), Array("vvv"), Array(".v.")]
     public static let snow: [[Character]] = [["v"]]

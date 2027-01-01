@@ -127,6 +127,17 @@ extension Piece {
         self.init(id: id, name: name, slot: slot, cells: cells)
     }
 
+    static let party = Piece("party", "Partyhut", .head, [
+        (-5, 0, "...YY..."), (-4, 0, "...PP..."), (-3, 0, "..BBBB.."), (-2, 0, "..PPPP.."), (-1, 0, ".BBBBBB."),
+        (0, 0, ".PPPPPP."),
+    ])
+    public static let nightcap = Piece("nightcap", "Schlafmütze", .head, [
+        (-3, 0, "..LLLL.."), (-2, 0, "LLLLLLL."), (-1, -2, "LLLLLLLLL"), (0, -3, "LL.LLLLLLLL"),
+        (1, -3, "VV.VVVVVVVV"), (2, -3, "VV"),
+    ])
+    static let flowers = builtIn.first { $0.id == "flowers" }!
+    static let bow = builtIn.first { $0.id == "bow" }!
+
     public static let builtIn: [Piece] = [
         Piece("beanie", "Wollmütze", .head, [
             (-4, 0, "...VV..."), (-3, 0, "..RRRR.."), (-2, 0, ".RRRRRR."), (-1, 0, ".RrRrRr."), (0, 0, "RRrRrRrR"),

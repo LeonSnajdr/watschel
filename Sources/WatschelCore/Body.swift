@@ -7,6 +7,7 @@ import Foundation
 public struct Body: Sendable {
     public internal(set) var x: CGFloat
     public internal(set) var y: CGFloat
+    public var feet: CGPoint { CGPoint(x: x, y: y) }
     /// The platform below the feet, nil while in the air.
     public internal(set) var platformID: Int?
     private var offset: CGFloat = 0

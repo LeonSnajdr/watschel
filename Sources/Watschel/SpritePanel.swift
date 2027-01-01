@@ -6,24 +6,14 @@ final class SpritePanel: NSPanel {
     private let effect = CALayer()
     private var shown: (image: CGImage, pixel: CGFloat, mirrored: Bool, effect: CGImage?)?
 
-    /// Without a duck the mouse goes straight through.
-    init(duck: Int? = nil, model: AppModel? = nil) {
+    /// - Parameter view: what reacts to the mouse. Without it the mouse goes straight through.
+    init(_ view: NSView? = nil) {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         level = .floating
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = false
-        hidesOnDeactivate = false
-        isReleasedWhenClosed = false
-        animationBehavior = .none
+        makeTransparent()
 
-        let view: NSView
-        if let duck, let model {
-            view = DuckView(duck: duck, model: model)
-        } else {
-            view = NSView()
-            ignoresMouseEvents = true
-        }
+        ignoresMouseEvents = view == nil
+        let view = view ?? NSView()
         let root = CALayer()
         view.layer = root
         view.wantsLayer = true
@@ -70,8 +60,24 @@ final class SpritePanel: NSPanel {
     }
 }
 
+/// Something that can only be clicked.
+final class ClickView: NSView {
+    private let action: () -> Void
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { action() }
+}
+
 /// Petting, carrying and the context menu.
-private final class DuckView: NSView {
+final class DuckView: NSView {
     private let duck: Int
     private unowned let model: AppModel
     /// Mouse position relative to the feet while the button is down.
@@ -126,6 +132,11 @@ private final class DuckView: NSView {
         menu.addItem(ActionItem("Schlafen legen") { model.nap(duck) })
         menu.addItem(
             ActionItem("Hierbleiben", isOn: model.stays(duck)) { model.setStays(duck, !model.stays(duck)) })
+        if model.hasSnow {
+            menu.addItem(.separator())
+            menu.addItem(ActionItem("Schneeball werfen") { model.throwSnowball(duck) })
+            if model.canBuildSnowman { menu.addItem(ActionItem("Schneemann bauen") { model.buildSnowman() }) }
+        }
         menu.addItem(.separator())
         menu.addItem(ActionItem("Alle Enten ausblenden") { model.hidden = true })
         return menu

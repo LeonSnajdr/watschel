@@ -7,6 +7,11 @@ public struct Duck: Identifiable, Sendable {
     enum State: Sendable {
         case rest, sleep, happy, fall, held
         case walk(to: CGFloat, hurry: Bool)
+        case yawn
+        /// Jumps for joy.
+        case cheer
+        /// Rolls a snowball, moved by `build`.
+        case push
         case hop(from: CGPoint, platform: Int, x: CGFloat)
     }
 
@@ -16,6 +21,8 @@ public struct Duck: Identifiable, Sendable {
     public internal(set) var facesLeft = false
     /// "Hierbleiben": no walking or hopping.
     public internal(set) var stays = false
+    /// Sits on mama's back, or hops there right now.
+    public internal(set) var onBack = false
     var state = State.fall
     /// Seconds left in the current state, or progress of a hop.
     var timer: CGFloat = 0
@@ -27,7 +34,9 @@ public struct Duck: Identifiable, Sendable {
         case .sleep: .sleep
         case .happy: .happy
         case .fall, .held, .hop: .flap
-        case .walk: Int(steps / 0.2) % 2 == 0 ? .stand : .step
+        case .yawn: .yawn
+        case .cheer: Int(timer * 6) % 2 == 0 ? .flap : .happy
+        case .walk, .push: Int(steps / 0.2) % 2 == 0 ? .stand : .step
         }
     }
 }
@@ -43,11 +52,14 @@ public enum Event: Equatable, Sendable {
     /// A quack nobody asked for.
     case chatter(Kind)
     case munch
+    /// Snow flies up.
+    case puff(CGPoint)
+    case confetti(CGPoint)
 }
 
 /// The whole duck family. Knows nothing about AppKit: time and platforms go in, positions and events come out.
 public struct World: Sendable {
-    public private(set) var ducks: [Duck] = []
+    public internal(set) var ducks: [Duck] = []
     public private(set) var bread: [Bread] = []
     public var sleeping = false {
         didSet {
@@ -58,23 +70,36 @@ public struct World: Sendable {
             }
         }
     }
+    public var mood = Mood.awake
+    /// What is celebrated right now.
+    public var occasion: Occasion? { didSet { if occasion != oldValue { treat = nil } } }
+    /// Cake or flowers for the occasion.
+    public internal(set) var treat: Treat?
+    /// Whether there is snow to play with.
+    public var hasSnow = false { didSet { if !hasSnow { (snowman, snowballs, wantsSnowman) = (nil, [], false) } } }
+    public internal(set) var snowman: Snowman?
+    public internal(set) var snowballs: [Snowball] = []
+    var wantsSnowman = false
+    /// Seconds until they build one by themselves.
+    var snowmanPause: CGFloat = 300
+
     /// Nothing moves by itself right now, so looking less often is enough.
     public var isCalm: Bool {
-        bread.isEmpty
+        bread.isEmpty && snowballs.isEmpty && snowman?.isFinished != false
             && ducks.allSatisfy {
                 switch $0.state {
-                case .rest, .sleep, .happy: true
-                case .walk, .hop, .fall, .held: false
+                case .rest, .sleep, .happy, .yawn: true
+                case .walk, .hop, .fall, .held, .cheer, .push: false
                 }
             }
     }
     /// 1 is the normal size.
     public var scale: CGFloat = 1
 
-    private var platforms: [Platform] = []
-    private var random: SeededRandom
+    var platforms: [Platform] = []
+    var random: SeededRandom
     private var nextID = 0
-    private var events: [Event] = []
+    var events: [Event] = []
 
     private static let breadLifetime: CGFloat = 30
     private static let maxBread = 6
@@ -103,7 +128,7 @@ public struct World: Sendable {
         switch ducks[i].state {
         case .sleep where quietly:
             break
-        case .rest, .sleep, .walk, .happy:
+        case .rest, .sleep, .walk, .happy, .yawn, .cheer, .push:
             set(i, .happy, 1.5)
             if !quietly { events.append(.quack(ducks[i].kind)) }
         case .fall, .held, .hop:
@@ -126,6 +151,7 @@ public struct World: Sendable {
     public mutating func hold(_ id: Int, x: CGFloat, y: CGFloat) {
         guard let i = index(id) else { return }
         ducks[i].state = .held
+        ducks[i].onBack = false
         ducks[i].body.letGo()
         ducks[i].body.x = x
         ducks[i].body.y = y
@@ -179,7 +205,10 @@ public struct World: Sendable {
         }
         bread.removeAll { $0.age > Self.breadLifetime }
 
+        build(dt)
         for i in ducks.indices { move(i, dt) }
+        moveTreat(dt)
+        moveSnowballs(dt)
 
         defer { events = [] }
         return events
@@ -196,7 +225,7 @@ public struct World: Sendable {
             ducks[i].body.fall(dt, platforms, maxSpeed: 170 * scale)
             if ducks[i].body.platformID != nil { set(i, .rest, .random(in: 0.5...1.5, using: &random)) }
             return
-        case .rest, .sleep, .happy, .walk:
+        case .rest, .sleep, .happy, .walk, .yawn, .cheer, .push:
             break
         }
 
@@ -205,9 +234,20 @@ public struct World: Sendable {
             return
         }
         ducks[i].timer -= dt
+        if ducks[i].onBack, !sitOnMama(i, platform) { return }
 
-        if case .happy = ducks[i].state, ducks[i].timer > 0 { return }
-        if case .sleep = ducks[i].state, ducks[i].timer > 0 { return }
+        switch ducks[i].state {
+        case .happy where ducks[i].timer > 0, .sleep where ducks[i].timer > 0, .yawn where ducks[i].timer > 0:
+            return
+        case .cheer where ducks[i].timer > 0:
+            ducks[i].body.y += abs(sin(ducks[i].timer * 7)) * 10 * scale
+            return
+        case .push:
+            return
+        default:
+            break
+        }
+        if snowman?.builder == ducks[i].id { return step(i, dt, platform) }
         if eatOrChaseBread(i, platform) { return step(i, dt, platform) }
         if i > 0, followMama(i, platform) { return step(i, dt, platform) }
         if sleeping {
@@ -236,9 +276,11 @@ public struct World: Sendable {
     /// What a duck does when it gets bored.
     private mutating func decide(_ i: Int, _ platform: Platform) {
         let duck = ducks[i]
+        if mood != .awake, Int.random(in: 0..<3, using: &random) == 0 { return set(i, .yawn, 1.4) }
         if Int.random(in: 0..<8, using: &random) == 0 { events.append(.chatter(duck.kind)) }
 
-        let roll = duck.stays || duck.kind == .chick ? 9 : Int.random(in: 0..<10, using: &random)
+        let staysHere = duck.stays || duck.kind == .chick || mood == .cuddly || snowman?.isFinished == false
+        let roll = staysHere ? 9 : Int.random(in: 0..<10, using: &random)
         if roll == 0, let other = platforms.filter({ $0.id != platform.id }).randomElement(using: &random) {
             hop(i, to: other, x: .random(in: other.minX...other.maxX, using: &random))
         } else if roll < 7 {
@@ -270,9 +312,11 @@ public struct World: Sendable {
     /// Chicks line up behind mama. Returns false once a chick is in its place.
     private mutating func followMama(_ i: Int, _ platform: Platform) -> Bool {
         let mama = ducks[0]
-        guard !ducks[i].stays, let mamaPlatform = mama.body.platformID else { return false }
+        guard !ducks[i].stays, !ducks[i].onBack, let mamaPlatform = mama.body.platformID else { return false }
         guard let target = platforms.first(where: { $0.id == mamaPlatform && $0.contains(mama.body.x) })
         else { return false }
+
+        if mood == .cuddly { return cuddle(i, platform, with: target) }
 
         // Behind mama, or in front of her if there is no room. Closer together on short edges.
         let count = CGFloat(ducks.count - 1)
@@ -304,7 +348,8 @@ public struct World: Sendable {
 
     // MARK: Hopping
 
-    private mutating func hop(_ i: Int, to platform: Platform, x: CGFloat) {
+    mutating func hop(_ i: Int, to platform: Platform, x: CGFloat) {
+        ducks[i].onBack = false
         let from = CGPoint(x: ducks[i].body.x, y: ducks[i].body.y)
         let goal = min(max(x, platform.minX), platform.maxX)
         ducks[i].facesLeft = goal < from.x
@@ -316,29 +361,32 @@ public struct World: Sendable {
     private mutating func fly(_ i: Int, _ dt: CGFloat, from: CGPoint, to id: Int, x: CGFloat) {
         guard let target = platforms.first(where: { $0.id == id && $0.contains($0.originX + x) }) else {
             ducks[i].state = .fall
+            ducks[i].onBack = false
             return
         }
         ducks[i].timer += dt / 0.9
+        let goal = target.y + (ducks[i].onBack ? Self.back.height * scale : 0)
+        let arc: CGFloat = ducks[i].onBack ? 25 : 60
         let t = ducks[i].timer
         if t >= 1 {
             ducks[i].body.land(on: target, x: target.originX + x)
             set(i, .rest, .random(in: 1...3, using: &random))
         } else {
             ducks[i].body.x = from.x + (target.originX + x - from.x) * t
-            ducks[i].body.y = from.y + (target.y - from.y) * t + 4 * 60 * scale * t * (1 - t)
+            ducks[i].body.y = from.y + (goal - from.y) * t + 4 * arc * scale * t * (1 - t)
         }
     }
 
     // MARK: Helpers
 
-    private mutating func set(_ i: Int, _ state: Duck.State, _ timer: CGFloat) {
+    mutating func set(_ i: Int, _ state: Duck.State, _ timer: CGFloat) {
         ducks[i].state = state
         ducks[i].timer = timer
     }
 
-    private func index(_ id: Int) -> Int? { ducks.firstIndex { $0.id == id } }
+    func index(_ id: Int) -> Int? { ducks.firstIndex { $0.id == id } }
 
-    private mutating func newID() -> Int {
+    mutating func newID() -> Int {
         nextID += 1
         return nextID
     }

@@ -118,6 +118,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                 RoundAction(title: "Anziehen", symbol: "tshirt") { [model] in model.openWardrobe() },
             ])
         }
+        if model.welcomed, !model.hidden, model.canBuildSnowman {
+            menu.addItem(.separator())
+            menu.addItem(ActionItem("Schneemann bauen") { [model] in model.buildSnowman() })
+        }
         menu.addItem(.separator())
         menu.addItem(ActionItem("Einstellungen …") { [openSettings] in openSettings() })
         menu.addItem(.separator())
