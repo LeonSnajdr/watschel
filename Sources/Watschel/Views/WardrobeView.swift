@@ -41,6 +41,45 @@ struct WardrobeView: View {
     }
 
     var body: some View {
+        editing
+            .task(id: joy) {
+                guard joy > 0 else { return }
+                happy = true
+                try? await Task.sleep(for: .seconds(1.4))
+                if !Task.isCancelled { happy = false }
+            }
+            .onChange(of: model.wardrobeRequests) {
+                // Anything already painted stays.
+                if draft?.isChanged == false { model.draft = nil }
+            }
+            .onChange(of: duck) { asks = false }
+            .onChange(of: slot) { asks = false }
+            .onChange(of: choice) { asks = false }
+    }
+
+    /// What ends a question and typing a name. On its own, because the compiler gives up on longer chains.
+    private var editing: some View {
+        window
+            .onChange(of: draft == nil) {
+                asks = false
+                missesName = false
+            }
+            .onChange(of: draft?.cells) {
+                asks = false
+                isNaming = false
+            }
+            .onChange(of: draft?.name) {
+                asks = false
+                if draft?.name.isEmpty == false { missesName = false }
+            }
+            // Nothing but another text field takes the keyboard away from the field by itself.
+            .onChange(of: draft?.color) { isNaming = false }
+            .onChange(of: draft?.erases) { isNaming = false }
+            .onChange(of: asks) { if asks { isNaming = false } }
+            .onChange(of: isNaming) { if isNaming { asks = false } else { finishesWithName = false } }
+    }
+
+    private var window: some View {
         HStack(spacing: 0) {
             card.padding(8)
             VStack(spacing: 0) {
@@ -61,36 +100,6 @@ struct WardrobeView: View {
         .background { Color(nsColor: .windowBackgroundColor).onTapGesture { isNaming = false } }
         .coordinateSpace(.named("wardrobe"))
         .overlay { dragged }
-        .task(id: joy) {
-            guard joy > 0 else { return }
-            happy = true
-            try? await Task.sleep(for: .seconds(1.4))
-            if !Task.isCancelled { happy = false }
-        }
-        .onChange(of: draft == nil) {
-            asks = false
-            missesName = false
-        }
-        .onChange(of: draft?.cells) {
-            asks = false
-            isNaming = false
-        }
-        .onChange(of: draft?.name) {
-            asks = false
-            if draft?.name.isEmpty == false { missesName = false }
-        }
-        // Nothing but another text field takes the keyboard away from the field by itself.
-        .onChange(of: draft?.color) { isNaming = false }
-        .onChange(of: draft?.erases) { isNaming = false }
-        .onChange(of: asks) { if asks { isNaming = false } }
-        .onChange(of: isNaming) { if isNaming { asks = false } else { finishesWithName = false } }
-        .onChange(of: model.wardrobeRequests) {
-            // Anything already painted stays.
-            if draft?.isChanged == false { model.draft = nil }
-        }
-        .onChange(of: duck) { asks = false }
-        .onChange(of: slot) { asks = false }
-        .onChange(of: choice) { asks = false }
     }
 
     // MARK: Left
