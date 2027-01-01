@@ -13,7 +13,6 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(Updater.self) private var updater
     @State private var tab = Tab.ducks
-    @Namespace private var glass
 
     var body: some View {
         @Bindable var model = model
@@ -23,7 +22,7 @@ struct SettingsView: View {
                 season: Season(month: model.month), chicks: model.chicks, wearing: model.wearing, size: model.size,
                 sleeping: model.sleeping, hidden: model.hidden, height: 170)
             GlassPicker(
-                selection: $tab, values: Tab.allCases, width: 94, id: "tabs", namespace: glass, name: \.rawValue
+                selection: $tab, values: Tab.allCases, width: 94, name: \.rawValue
             ) { Text($0.rawValue).fontWeight(.medium) }
             .padding(.vertical, 14)
 

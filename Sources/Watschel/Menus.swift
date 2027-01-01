@@ -88,10 +88,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let model: AppModel
     private let openSettings: () -> Void
+    private let openWelcome: () -> Void
 
-    init(model: AppModel, openSettings: @escaping () -> Void) {
+    init(model: AppModel, openSettings: @escaping () -> Void, openWelcome: @escaping () -> Void) {
         self.model = model
         self.openSettings = openSettings
+        self.openWelcome = openWelcome
         super.init()
         item.button?.image = SpriteImages.menuBarIcon
         let menu = NSMenu()
@@ -103,7 +105,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         if !model.welcomed {
             // In case the welcome window was closed without letting the ducks out.
-            menu.addItem(ActionItem("Enten rauslassen") { [model] in model.finishWelcome() })
+            menu.addItem(ActionItem("Enten rauslassen") { [openWelcome] in openWelcome() })
         } else if model.hidden {
             menu.addItem(ActionItem("Enten zeigen") { [model] in model.hidden = false })
         } else {

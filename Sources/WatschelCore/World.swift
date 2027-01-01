@@ -58,6 +58,16 @@ public struct World: Sendable {
             }
         }
     }
+    /// Nothing moves by itself right now, so looking less often is enough.
+    public var isCalm: Bool {
+        bread.isEmpty
+            && ducks.allSatisfy {
+                switch $0.state {
+                case .rest, .sleep, .happy: true
+                case .walk, .hop, .fall, .held: false
+                }
+            }
+    }
     /// 1 is the normal size.
     public var scale: CGFloat = 1
 
@@ -137,8 +147,10 @@ public struct World: Sendable {
         guard let duck = id.flatMap(index).map({ ducks[$0] }) ?? ducks.first else { return }
         sleeping = false
         let platform = platforms.first { $0.id == duck.body.platformID && $0.contains(duck.body.x) }
-        for _ in 0..<pieces where bread.count < Self.maxBread {
-            var x = duck.body.x + .random(in: -120...120, using: &random) * scale
+        for piece in 0..<pieces where bread.count < Self.maxBread {
+            // A duck that stays where it is cannot walk to its bread.
+            let isInReach = duck.stays && piece == 0
+            var x = duck.body.x + (isInReach ? 0 : .random(in: -120...120, using: &random) * scale)
             if let platform { x = min(max(x, platform.minX), platform.maxX) }
             bread.append(Bread(id: newID(), body: Body(x: x, y: duck.body.y + 90 * scale)))
         }
@@ -270,7 +282,7 @@ public struct World: Sendable {
         let needed = gap * count + 16 * scale
         let behind = mama.facesLeft ? right : left
         let onRight = behind >= needed ? mama.facesLeft : right > left
-        gap = min(gap, (onRight ? right : left) / count)
+        gap = min(gap, max((onRight ? right : left) - 16 * scale, 0) / count)
         let place = mama.body.x + (onRight ? 1 : -1) * (gap * CGFloat(i) + 16 * scale)
 
         if target != platform {

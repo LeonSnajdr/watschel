@@ -20,21 +20,24 @@ Resources/               Info.plist, sounds, icon
 Sources/WatschelCore/    pure Swift, no AppKit, unit tested
   Sprites.swift          pixel grids, poses, colours
   Clothes.swift          pieces, seasons, outfits
+  HSV.swift              colour mixing
+  DayPhase.swift         which day or night it is
   Platforms.swift        visible top edges from the window list
   Body.swift             position on a platform, falling, riding along
   World.swift            ducks, bread, sleep, tick(dt)
 Sources/Watschel/
   WatschelApp.swift      @main, windows, opening shared clothes
   Menus.swift            status and context menu with round buttons
+  Draft.swift            piece being painted, survives quitting
   SharedPiece.swift      .watschel file for sharing a piece
   Weather.swift          snow, petals, leaves, butterflies
   AppModel.swift         settings (UserDefaults), timer, connects world and panels
-  WindowList.swift       CGWindowListCopyWindowInfo -> [WindowInfo]
+  WindowList.swift       CGWindowListCopyWindowInfo -> windows, full-screen apps
   SpritePanel.swift      small transparent NSPanel per duck/bread, mouse and right-click
   SpriteImages.swift     pixel grids -> CGImage
   Sounds.swift
   Updater.swift          Sparkle with our own window
-  Views/                 Wardrobe with paint mode, Settings, Welcome, Update, glass controls
+  Views/                 Wardrobe with paint mode, colour field, Settings, Welcome, Update, glass controls
 Tests/WatschelCoreTests/
 ```
 
@@ -46,8 +49,8 @@ Tests/WatschelCoreTests/
 4. **Duck states:** stand, walk, hop, sit, sleep, happy, fall, held. Random choice with a seeded generator, so tests are deterministic.
 5. **Chicks** follow mama with a gap if on the same platform. Otherwise they wander on their own, and hop to mama when called or after a while.
 6. **Bread** falls to a platform, ducks on that platform run to it, the first one eats it. It lands near mama, at most 6 pieces, and wakes sleeping ducks. Uneaten after 30 s: it disappears.
-7. **One timer.** Fixed 30 Hz. The window list is read 10 times a second, on every tick only while a window moves.
-8. **Full screen:** panels join all spaces, without `.fullScreenAuxiliary` unless the user turns hiding off.
+7. **One timer.** 30 Hz while something moves, 10 Hz while all ducks rest, 1 Hz while they are covered, none while the display is off or another user is active. The window list is read at most 10 times a second, on every tick only while a window moves. Edges are only built again when windows change. Weather runs at about 15 frames a second and stops in Low Power Mode.
+8. **Full screen:** panels join all spaces, so they would also show up there. The Dock puts a surface right above the desktop picture behind full-screen apps; on those screens ducks and weather are ordered out unless the user turns hiding off.
 9. **Updates:** Sparkle 2, EdDSA signed, GitHub Releases + appcast. Own window instead of Sparkle's. A `v*` tag builds and publishes the release.
 10. **Night sleep** only acts at 22:00 and 7:00, so the sleep button can override it.
 11. **Clothes** are 14×16 cells placed relative to the head, so one drawing fits every pose, mama and chicks. Two slots, head and neck. Each duck wears the season's clothes unless something else is chosen. Shared files are validated before they are added.

@@ -39,6 +39,8 @@ final class AppModel {
             updateWeather()
         }
     }
+    /// Whether anything falls from the sky, on the desktop and in the wardrobe.
+    private(set) var showsWeather = false
     var hidden = false { didSet { hidden ? stop() : start() } }
     private(set) var welcomed: Bool
     private(set) var loginStatus = SMAppService.mainApp.status
@@ -47,11 +49,11 @@ final class AppModel {
 
     // MARK: Clothes
 
-    static let maxChicks = 5
+    nonisolated static let maxChicks = 5
     /// Mama first, then the chicks. Also keeps the clothes of chicks that are not there right now.
     private(set) var outfits: [Outfit] {
         didSet {
-            looks = [:]
+            looks = looks.filter { outfits[$0.key.index] == oldValue[$0.key.index] }
             save(outfits, "outfits")
         }
     }
@@ -62,6 +64,15 @@ final class AppModel {
         }
     }
     private(set) var month: Int
+    static let maxFavoriteColors = 24
+    /// For painting.
+    private(set) var favoriteColors: [Int] { didSet { defaults.set(favoriteColors, forKey: "favoriteColors") } }
+    /// The piece being painted right now.
+    var draft: Draft? {
+        didSet {
+            if draft?.cells != oldValue?.cells { defaults.set(try? JSONEncoder().encode(draft), forKey: "draft") }
+        }
+    }
     /// The duck and the kind of clothes shown in the wardrobe.
     var dressed = 0
     var slot = Piece.Slot.head
@@ -77,13 +88,28 @@ final class AppModel {
     @ObservationIgnored private let sounds = Sounds()
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastTick: TimeInterval = 0
+    @ObservationIgnored private var lastClock: TimeInterval = 0
+    @ObservationIgnored private var displayIsOn = true
+    /// False while somebody else uses the Mac.
+    @ObservationIgnored private var sessionIsActive = true
+    @ObservationIgnored private var edges: [Platform] = []
+    @ObservationIgnored private var edgeSource: EdgeSource?
     @ObservationIgnored private var windows: [WindowInfo] = []
+    /// Screens where nothing of ours is shown right now.
+    @ObservationIgnored private var coveredScreens: [CGRect] = []
     @ObservationIgnored private var lastWindowRead: TimeInterval = 0
     @ObservationIgnored private var lastWindowChange: TimeInterval = 0
-    @ObservationIgnored private var wasNight = false
+    @ObservationIgnored private var phase: DayPhase?
     @ObservationIgnored private var looks: [Look: CGImage] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let weatherPanels = WeatherPanels()
+
+    /// Everything the edges depend on.
+    private struct EdgeSource: Equatable {
+        let windows: [WindowInfo]
+        let screens: [CGRect]
+        let size: Double
+    }
 
     private struct Look: Hashable {
         let index: Int
@@ -94,6 +120,10 @@ final class AppModel {
         defaults.register(defaults: [
             "mamaName": "Mama", "chicks": 3, "size": 1.0, "quacks": true, "volume": 0.3,
             "onlyQuackOnClick": true, "sleepAtNight": true, "hideInFullScreen": true, "weather": 1.0,
+            "favoriteColors": [
+                0xFFF8EC, 0xB9BEB4, 0x2F2B33, 0x9A6234, 0xF3D3B0, 0xD8434E, 0xE8853A, 0xF4CF58,
+                0x46833C, 0x63A557, 0x2F8F8B, 0x3D78B8, 0x8FB7F0, 0x9B6FC4, 0xF48FB1, 0xF9C6D7,
+            ],
         ])
         mamaName = defaults.string(forKey: "mamaName") ?? "Mama"
         chicks = min(max(defaults.integer(forKey: "chicks"), 0), Self.maxChicks)
@@ -107,19 +137,40 @@ final class AppModel {
         welcomed = defaults.bool(forKey: "welcomed")
         month = Self.currentMonth()
         painted = Self.load("painted").compactMap { $0 }
+        favoriteColors = Array((defaults.array(forKey: "favoriteColors") as? [Int] ?? []).prefix(Self.maxFavoriteColors))
+        let unfinished = defaults.data(forKey: "draft").flatMap { try? JSONDecoder().decode(Draft?.self, from: $0) }
+        draft = unfinished?.isValid == true ? unfinished : nil
         let saved: [Outfit?] = Self.load("outfits")
         outfits = (0...Self.maxChicks).map { saved.indices.contains($0) ? saved[$0] ?? Outfit() : Outfit() }
         world.scale = size
-        for (center, name) in [
-            (NotificationCenter.default, NSApplication.didChangeScreenParametersNotification),
-            // Reduce Motion
-            (NSWorkspace.shared.notificationCenter, NSWorkspace.accessibilityDisplayOptionsDidChangeNotification),
-        ] {
+        observe()
+    }
+
+    private func observe() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        func on(_ name: Notification.Name, in center: NotificationCenter, _ react: @escaping @MainActor (AppModel) -> Void) {
             observers.append(
                 center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.updateWeather() }
+                    MainActor.assumeIsolated { if let self { react(self) } }
                 })
         }
+        on(NSApplication.didChangeScreenParametersNotification, in: .default) { $0.updateWeather() }
+        on(.NSProcessInfoPowerStateDidChange, in: .default) { $0.updateWeather() }
+        on(NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, in: workspace) { $0.updateWeather() }
+        // Ducks that come into view again do not wait for the next slow tick.
+        on(NSWindow.didChangeOcclusionStateNotification, in: .default) { $0.hurry() }
+        on(NSWorkspace.activeSpaceDidChangeNotification, in: workspace) { $0.hurry() }
+        on(NSWorkspace.screensDidSleepNotification, in: workspace) { $0.watch(display: false) }
+        on(NSWorkspace.screensDidWakeNotification, in: workspace) { $0.watch(display: true) }
+        on(NSWorkspace.sessionDidResignActiveNotification, in: workspace) { $0.watch(session: false) }
+        on(NSWorkspace.sessionDidBecomeActiveNotification, in: workspace) { $0.watch(session: true) }
+    }
+
+    /// Nothing runs while nobody can see it.
+    private func watch(display: Bool? = nil, session: Bool? = nil) {
+        displayIsOn = display ?? displayIsOn
+        sessionIsActive = session ?? sessionIsActive
+        displayIsOn && sessionIsActive ? start() : stop()
     }
 
     // MARK: Actions
@@ -134,7 +185,10 @@ final class AppModel {
     func pet(_ id: Int, quietly: Bool = false) { world.pet(id, quietly: quietly) }
     func nap(_ id: Int) { world.nap(id) }
     func setStays(_ id: Int, _ stays: Bool) { world.setStays(id, stays) }
-    func hold(_ id: Int, at feet: CGPoint) { world.hold(id, x: feet.x, y: feet.y) }
+    func hold(_ id: Int, at feet: CGPoint) {
+        world.hold(id, x: feet.x, y: feet.y)
+        hurry()
+    }
     func drop(_ id: Int) { world.drop(id) }
 
     func call() {
@@ -170,7 +224,19 @@ final class AppModel {
         outfits[index].pieces(for: kind(index), month: month, from: painted + Piece.builtIn)
     }
 
-    func wear(_ choice: Outfit.Choice, _ slot: Piece.Slot, duck index: Int) { outfits[index][slot] = choice }
+    func wear(_ choice: Outfit.Choice, _ slot: Piece.Slot, duck index: Int) {
+        // Mixing a colour often ends up at the same one.
+        if outfits[index][slot] != choice { outfits[index][slot] = choice }
+    }
+
+    /// Adds the colour, or removes it if it is already there.
+    func toggleFavorite(_ color: Int) {
+        if let known = favoriteColors.firstIndex(of: color) {
+            favoriteColors.remove(at: known)
+        } else if favoriteColors.count < Self.maxFavoriteColors {
+            favoriteColors.append(color)
+        }
+    }
 
     func isPainted(_ id: String) -> Bool { painted.contains { $0.id == id } }
 
@@ -224,14 +290,17 @@ final class AppModel {
     }
 
     private func updateWeather() {
-        guard timer != nil else { return weatherPanels.hide() }
+        showsWeather =
+            weather > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        guard showsWeather, timer != nil else { return weatherPanels.hide() }
         weatherPanels.show(Season(month: month), amount: weather, overFullScreen: !hideInFullScreen)
     }
 
     // MARK: Loop
 
     func start() {
-        guard timer == nil, welcomed, !hidden else { return }
+        guard timer == nil, welcomed, !hidden, displayIsOn, sessionIsActive else { return }
         if world.ducks.isEmpty {
             world.setChicks(chicks)
             // Let them fall in from the top of the main screen.
@@ -242,13 +311,36 @@ final class AppModel {
             }
         }
         lastTick = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+        setPace(1.0 / 30)
+        updateWeather()
+    }
+
+    /// 30 times a second while something moves, otherwise only often enough to notice that a window moves, and hardly
+    /// ever while all ducks are covered, for example by a full-screen film.
+    private func updatePace(_ now: TimeInterval) {
+        if !isVisible {
+            setPace(1)
+        } else {
+            setPace(world.isCalm && now - lastWindowChange >= 0.5 ? 1.0 / 10 : 1.0 / 30)
+        }
+    }
+
+    private var isVisible: Bool { panels.values.contains { $0.occlusionState.contains(.visible) } }
+
+    private func hurry() {
+        if timer != nil { setPace(1.0 / 30) }
+    }
+
+    private func setPace(_ interval: TimeInterval) {
+        guard timer?.timeInterval != interval else { return }
+        timer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        timer.tolerance = interval / 10
         // .common keeps ducks moving while a menu is open or a duck is dragged.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        updateWeather()
     }
 
     private func stop() {
@@ -259,39 +351,50 @@ final class AppModel {
     }
 
     private func removePanels() {
+        // A carried duck would never hear that the mouse was released.
+        for duck in world.ducks { world.drop(duck.id) }
         panels.values.forEach { $0.close() }
         panels = [:]
     }
 
     private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
-        updateNight()
+        if now - lastClock >= 1 {
+            lastClock = now
+            updateNight()
+        }
         readWindows(now)
 
-        let edges = platforms(
-            windows: windows, screens: NSScreen.screens.map(\.visibleFrame),
-            headroom: 66 * size, minWidth: 90 * size, inset: 24 * size)
+        let source = EdgeSource(windows: windows, screens: NSScreen.screens.map(\.visibleFrame), size: size)
+        if source != edgeSource {
+            edgeSource = source
+            edges = platforms(
+                windows: source.windows, screens: source.screens,
+                headroom: 66 * size, minWidth: 90 * size, inset: 24 * size)
+        }
         for event in world.tick(now - lastTick, platforms: edges) { play(event) }
         lastTick = now
         if sleeping != world.sleeping { sleeping = world.sleeping }
         show()
+        updatePace(now)
     }
 
     /// Reading the window list is the expensive part: 10 times a second, every frame only while a window moves.
     private func readWindows(_ now: TimeInterval) {
-        guard now - lastWindowChange < 0.5 || now - lastWindowRead >= 0.1 else { return }
+        guard now - lastWindowChange < 0.5 || now - lastWindowRead >= 0.09 else { return }
         lastWindowRead = now
-        let current = readWindowList()
-        if current != windows { lastWindowChange = now }
-        windows = current
+        let current = WindowList.current()
+        if current.windows != windows { lastWindowChange = now }
+        windows = current.windows
+        coveredScreens = hideInFullScreen ? current.fullScreens : []
+        weatherPanels.hide(on: coveredScreens)
     }
 
     /// Only acts when night starts or ends, so the sleep button can override it.
     private func updateNight() {
-        let hour = Calendar.current.component(.hour, from: .now)
-        let isNight = sleepAtNight && (hour >= 22 || hour < 7)
-        if isNight != wasNight { world.sleeping = isNight }
-        wasNight = isNight
+        let current = sleepAtNight ? DayPhase(.now) : nil
+        if current != phase { world.sleeping = current?.isNight ?? false }
+        phase = current
 
         let now = Self.currentMonth()
         if now != month {
@@ -305,8 +408,7 @@ final class AppModel {
         guard quacks else { return }
         if case .chatter = event {
             // Ducks nobody can see, for example behind a full-screen film, keep quiet.
-            let visible = panels.values.contains { $0.occlusionState.contains(.visible) }
-            if onlyQuackOnClick || !visible { return }
+            if onlyQuackOnClick || !isVisible { return }
         }
         sounds.play(event, volume: Float(volume))
     }
@@ -316,11 +418,15 @@ final class AppModel {
         for bread in world.bread {
             unused.remove(bread.id)
             let panel = panels[bread.id] ?? addPanel(SpritePanel(), id: bread.id)
-            panel.show(SpriteImages.bread, pixel: SpriteImages.crisp(2 * size), feet: CGPoint(x: bread.body.x, y: bread.body.y))
+            let feet = CGPoint(x: bread.body.x, y: bread.body.y)
+            if isCovered(feet) { panel.orderOut(nil); continue }
+            panel.show(SpriteImages.bread, pixel: SpriteImages.crisp(2 * size), feet: feet)
         }
         for (index, duck) in world.ducks.enumerated() {
             unused.remove(duck.id)
             let panel = panels[duck.id] ?? addPanel(SpritePanel(duck: duck.id, model: self), id: duck.id)
+            let feet = CGPoint(x: duck.body.x, y: duck.body.y)
+            if isCovered(feet) { panel.orderOut(nil); continue }
             let effect: CGImage? =
                 switch duck.pose {
                 case .happy: SpriteImages.heart
@@ -329,10 +435,12 @@ final class AppModel {
                 }
             panel.show(
                 look(index, duck.pose), pixel: SpriteImages.crisp((duck.kind == .mama ? 3 : 2.5) * size),
-                feet: CGPoint(x: duck.body.x, y: duck.body.y), mirrored: duck.facesLeft, effect: effect)
+                feet: feet, mirrored: duck.facesLeft, effect: effect)
         }
         for id in unused { panels.removeValue(forKey: id)?.close() }
     }
+
+    private func isCovered(_ feet: CGPoint) -> Bool { coveredScreens.contains { $0.contains(feet) } }
 
     private func addPanel(_ panel: SpritePanel, id: Int) -> SpritePanel {
         panel.collectionBehavior = .everywhere(overFullScreen: !hideInFullScreen)

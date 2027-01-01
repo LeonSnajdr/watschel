@@ -10,15 +10,13 @@ struct WardrobeView: View {
     }
 
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var draft: Draft?
-    @State private var asksToDelete = false
+    /// Asks before a piece is deleted or a painting is thrown away.
+    @State private var asks = false
     /// Counts up whenever a duck gets something to wear.
     @State private var joy = 0
     @State private var happy = false
     /// Resets itself, also when the drag is interrupted.
     @GestureState private var drag: Drag?
-    @State private var asksToDiscard = false
     /// Where the ducks are, to drop clothes on them.
     @State private var places: [Int: CGRect] = [:]
     @Namespace private var glass
@@ -26,6 +24,7 @@ struct WardrobeView: View {
     private static let cardWidth: CGFloat = 320
     private static let spring = Animation.bouncy(duration: 0.45)
 
+    private var draft: Draft? { model.draft }
     /// Chicks can disappear while the window is open.
     private var duck: Int { draft?.duck ?? min(model.dressed, model.chicks) }
     private var slot: Piece.Slot { draft?.slot ?? model.slot }
@@ -41,7 +40,11 @@ struct WardrobeView: View {
             VStack(spacing: 0) {
                 toolbar.frame(height: 40).padding(.top, 14).padding(.bottom, 12)
                 ZStack {
-                    if draft == nil { gallery.transition(.opacity) } else { palette.transition(.opacity) }
+                    if let draft {
+                        Palette(draft: binding(draft)).transition(.opacity)
+                    } else {
+                        gallery.transition(.opacity)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -58,18 +61,15 @@ struct WardrobeView: View {
             try? await Task.sleep(for: .seconds(1.4))
             if !Task.isCancelled { happy = false }
         }
-        .onChange(of: draft == nil) {
-            asksToDelete = false
-            asksToDiscard = false
-        }
-        .onChange(of: draft?.cells) { asksToDiscard = false }
+        .onChange(of: draft == nil) { asks = false }
+        .onChange(of: draft?.cells) { asks = false }
         .onChange(of: model.wardrobeRequests) {
             // Anything already painted stays.
-            if draft?.history.isEmpty == true { draft = nil }
+            if draft?.isChanged == false { model.draft = nil }
         }
-        .onChange(of: duck) { asksToDelete = false }
-        .onChange(of: slot) { asksToDelete = false }
-        .onChange(of: choice) { asksToDelete = false }
+        .onChange(of: duck) { asks = false }
+        .onChange(of: slot) { asks = false }
+        .onChange(of: choice) { asks = false }
     }
 
     // MARK: Left
@@ -78,9 +78,9 @@ struct WardrobeView: View {
         let season = Season(month: model.month)
         return Scenery(season: season, hills: 130)
             .overlay {
-                if !reduceMotion, model.weather > 0 { WeatherScene(season: season).id(model.month).allowsHitTesting(false) }
+                if model.showsWeather { WeatherScene(season: season).id(model.month).allowsHitTesting(false) }
             }
-            .overlay { if draft != nil { easel.transition(.opacity) } else { mannequin.transition(.opacity) } }
+            .overlay { if let draft { easel(draft).transition(.opacity) } else { mannequin.transition(.opacity) } }
             .frame(width: Self.cardWidth)
             .clipShape(.rect(cornerRadius: 16))
     }
@@ -127,7 +127,7 @@ struct WardrobeView: View {
             }
         }
         .padding(4)
-        .glass("family", in: glass)
+        .glass()
     }
 
     private func name(_ index: Int) -> String { index == 0 ? model.mamaName : "Küken \(index)" }
@@ -140,86 +140,96 @@ struct WardrobeView: View {
             HStack(spacing: 8) {
                 if let draft {
                     GlassPicker(
-                        selection: Binding(get: { draft.erases }, set: { self.draft?.erases = $0 }),
-                        values: [false, true], width: 62, id: "left", namespace: glass,
+                        selection: Binding(get: { draft.erases }, set: { model.draft?.erases = $0 }),
+                        values: [false, true], width: 58, id: "left", namespace: glass,
                         name: { $0 ? "Radieren" : "Malen" }
                     ) { Image(systemName: $0 ? "eraser" : "paintbrush.pointed").font(.system(size: 15, weight: .medium)) }
                     GlassButton(title: "Rückgängig", symbol: "arrow.uturn.backward", id: "undo", namespace: glass) {
-                        self.draft?.undo()
+                        model.draft?.undo()
                     }
                     .disabled(draft.history.isEmpty)
                     .keyboardShortcut("z")
-                    Spacer()
-                    GlassButton(title: "Abbrechen", symbol: "xmark", id: "middle", namespace: glass) {
-                        if draft.history.isEmpty {
-                            withAnimation(Self.spring) { self.draft = nil }
-                        } else {
-                            asksToDiscard.toggle()
+                    Spacer(minLength: 0)
+                    if asks {
+                        confirmation("Verwerfen") { model.draft = nil }
+                    } else {
+                        GlassButton(title: "Abbrechen", symbol: "xmark", id: "middle", namespace: glass) {
+                            withAnimation(Self.spring) {
+                                if draft.isChanged { asks = true } else { model.draft = nil }
+                            }
                         }
+                        .keyboardShortcut(.cancelAction)
                     }
-                    .keyboardShortcut(.cancelAction)
                     GlassButton(title: "Fertig", symbol: "checkmark", id: "main", namespace: glass, tint: .duckGreen) {
                         finish(draft)
                     }
                     .disabled(draft.isEmpty)
-                    .keyboardShortcut(.defaultAction)
+                    // Return answers no question.
+                    .keyboardShortcut(asks ? nil : .defaultAction)
                 } else {
                     GlassPicker(
-                        selection: Binding(get: { model.slot }, set: { model.slot = $0 }), values: Piece.Slot.allCases, width: 62, id: "left", namespace: glass,
+                        selection: Binding(get: { model.slot }, set: { model.slot = $0 }),
+                        values: Piece.Slot.allCases, width: 58, id: "left", namespace: glass,
                         name: { $0 == .head ? "Kopf" : "Hals" }
                     ) { Text($0 == .head ? "Kopf" : "Hals").fontWeight(.medium) }
-                    Spacer()
-                    if let chosen, model.isPainted(chosen.id) { ownPieceButtons(chosen) }
+                    Spacer(minLength: 0)
+                    if let chosen, model.isPainted(chosen.id) {
+                        if asks { confirmation("Löschen") { model.delete(chosen.id) } } else { ownPieceButtons(chosen) }
+                    }
                     GlassButton(title: "Neu", symbol: "plus", id: "main", namespace: glass, tint: .duckGreen, labelled: true) {
-                        withAnimation(Self.spring) { draft = Draft(duck: duck, slot: slot) }
+                        withAnimation(Self.spring) { model.draft = Draft(duck: duck, slot: slot) }
                     }
                 }
+            }
+            .animation(Self.spring, value: asks)
+        }
+    }
+
+    private func confirmation(_ title: String, perform: @escaping () -> Void) -> some View {
+        Confirmation(title: title, id: "middle", namespace: glass) { confirmed in
+            withAnimation(Self.spring) {
+                asks = false
+                if confirmed { perform() }
             }
         }
     }
 
     private func ownPieceButtons(_ piece: Piece) -> some View {
         HStack(spacing: 2) {
-            symbolButton("Bearbeiten", "paintbrush.pointed") { withAnimation(Self.spring) { draft = Draft(piece, duck: duck) } }
-            ShareLink(item: SharedPiece(piece), preview: SharePreview(piece.name)) { symbol("square.and.arrow.up") }
+            SymbolButton(title: "Bearbeiten", symbol: "paintbrush.pointed") {
+                withAnimation(Self.spring) { model.draft = Draft(piece, duck: duck, slot: slot) }
+            }
+            ShareLink(item: SharedPiece(piece), preview: SharePreview(piece.name)) {
+                SymbolButton.label("square.and.arrow.up")
+            }
                 .buttonStyle(BouncyButtonStyle())
                 .help("Verschenken")
                 .accessibilityLabel("Verschenken")
-            symbolButton("Löschen", "trash") { asksToDelete = true }
+            SymbolButton(title: "Löschen", symbol: "trash") { asks = true }
         }
         .padding(3)
         .glass("middle", in: glass)
     }
 
-    private func symbolButton(_ title: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { symbol(name) }
-            .buttonStyle(BouncyButtonStyle())
-            .help(title)
-            .accessibilityLabel(title)
-    }
-
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 14, weight: .medium)).frame(width: 34, height: 34)
-    }
-
     // MARK: Gallery
 
     private var gallery: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(86), spacing: 9), count: 4), spacing: 10) {
-                    tile(.season, "Jahreszeit")
-                    tile(.nothing, "Nichts")
-                    ForEach(model.pieces(slot)) { piece in
-                        // Keeps its colour while it is worn.
-                        tile(piece.id == chosen?.id ? choice : .piece(piece.id), piece.name)
-                    }
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(86), spacing: 9), count: 4), spacing: 10) {
+                tile(.season, "Jahreszeit")
+                tile(.nothing, "Nichts")
+                ForEach(model.pieces(slot)) { piece in
+                    // Keeps its colour while it is worn.
+                    tile(piece.id == chosen?.id ? choice : .piece(piece.id), piece.name)
                 }
-                .padding(.vertical, 6)
             }
-            .scrollIndicators(.never)
-            // Always there, so that the grid keeps its height.
-            Color.clear.frame(height: 66).overlay { bottomBar }
+            .padding(.top, 6)
+            // The last row can always be scrolled above the colours.
+            .padding(.bottom, 72)
+        }
+        .scrollIndicators(.never)
+        .overlay(alignment: .bottom) {
+            tints.padding(.bottom, 16).animation(Self.spring, value: chosen?.canBeTinted)
         }
     }
 
@@ -245,7 +255,8 @@ struct WardrobeView: View {
             DragGesture(minimumDistance: 6, coordinateSpace: .named("wardrobe"))
                 .updating($drag) { value, drag, _ in drag = Drag(choice: choice, place: value.location) }
                 .onEnded { value in
-                    guard let target = places.first(where: { $0.key >= 0 && $0.key <= model.chicks && $0.value.contains(value.location) })?.key
+                    let small = (0...model.chicks).first { places[$0]?.contains(value.location) == true }
+                    guard let target = small
                         ?? (places[-1]?.contains(value.location) == true ? duck : nil)
                     else { return }
                     model.dressed = target
@@ -272,57 +283,27 @@ struct WardrobeView: View {
                 model.kind(duck), wearing: pieces, from: slot == .head || isTall ? -6 : -2), pixel: 5)
     }
 
-    /// Colours of the chosen piece, or the question before deleting it.
+    /// Colours of the chosen piece, floating above the tiles.
     @ViewBuilder
-    private var bottomBar: some View {
-        if asksToDelete, let chosen {
-            question("Wirklich löschen?", keep: "Behalten", drop: "Löschen", isAsked: $asksToDelete) {
-                model.delete(chosen.id)
-            }
-        } else if let chosen, chosen.canBeTinted, case .piece(_, let tint) = choice {
-            HStack(spacing: 10) {
-                ForEach(Piece.tints.indices, id: \.self) { index in
-                    Button {
-                        model.wear(.piece(chosen.id, tint: index), slot, duck: duck)
-                    } label: {
-                        swatch(Piece.tints[index].main, size: 25, selected: (tint ?? chosen.defaultTint) == index)
+    private var tints: some View {
+        if let chosen, chosen.canBeTinted, case .piece(_, let tint) = choice {
+            let color = Binding(
+                get: { tint ?? chosen.defaultTint ?? 0 },
+                set: { model.wear(.piece(chosen.id, tint: $0), slot, duck: duck) })
+            HStack(spacing: 9) {
+                ForEach(Piece.tints, id: \.main) { tint in
+                    Swatch(color: tint.main, size: 22, isSelected: tint.main == color.wrappedValue) {
+                        color.wrappedValue = tint.main
                     }
-                    .buttonStyle(BouncyButtonStyle(growth: 1.2))
-                    .help(Piece.tints[index].name)
-                    .accessibilityLabel(Piece.tints[index].name)
-                    .accessibilityAddTraits((tint ?? chosen.defaultTint) == index ? .isSelected : [])
                 }
+                MixedSwatch(
+                    color: color, size: 22, isSelected: !Piece.tints.contains { $0.main == color.wrappedValue })
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .glass("bottom", in: glass)
+            .frame(height: 40)
+            .glass()
+            .transition(.scale(scale: 0.8).combined(with: .opacity))
         }
-    }
-
-    private func question(
-        _ text: String, keep: String, drop: String, isAsked: Binding<Bool>, perform: @escaping () -> Void
-    ) -> some View {
-        HStack(spacing: 8) {
-            Text(text).padding(.leading, 12)
-            Button(keep) { isAsked.wrappedValue = false }
-            Button(drop, role: .destructive) {
-                isAsked.wrappedValue = false
-                perform()
-            }
-            .tint(.red)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(.secondary)
-        .buttonBorderShape(.capsule)
-        .padding(6)
-        .glass("bottom", in: glass)
-    }
-
-    private func swatch(_ color: Int, size: CGFloat, selected: Bool) -> some View {
-        Circle().fill(Color(rgb: color))
-            .strokeBorder(.primary.opacity(0.15), lineWidth: 1)
-            .frame(width: size, height: size)
-            .overlay { Circle().strokeBorder(.primary, lineWidth: selected ? 2.5 : 0).padding(-5) }
     }
 
     private func wear(_ choice: Outfit.Choice, _ index: Int) {
@@ -350,46 +331,14 @@ struct WardrobeView: View {
 
     // MARK: Painting
 
-    private static let colors: [(String, Int)] = [
-        ("Weiß", 0xFFF8EC), ("Grau", 0xB9BEB4), ("Schwarz", 0x2F2B33), ("Braun", 0x9A6234), ("Rot", 0xD8434E),
-        ("Orange", 0xE8853A), ("Gelb", 0xF4CF58), ("Grün", 0x63A557), ("Blau", 0x3D78B8), ("Hellblau", 0x8FB7F0),
-        ("Lila", 0x9B6FC4), ("Rosa", 0xF48FB1),
-    ]
-
-    private var palette: some View {
-        Grid(horizontalSpacing: 44, verticalSpacing: 30) {
-            ForEach(0..<4) { row in
-                GridRow {
-                    ForEach(0..<3) { column in
-                        let (name, color) = Self.colors[row * 3 + column]
-                        let selected = draft?.color == color && draft?.erases == false
-                        Button {
-                            draft?.color = color
-                            draft?.erases = false
-                        } label: {
-                            swatch(color, size: 64, selected: selected)
-                        }
-                        .buttonStyle(BouncyButtonStyle())
-                        .help(name)
-                        .accessibilityLabel(name)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            if asksToDiscard {
-                question("Bild verwerfen?", keep: "Weitermalen", drop: "Verwerfen", isAsked: $asksToDiscard) {
-                    withAnimation(Self.spring) { draft = nil }
-                }
-                .padding(.bottom, 8)
-            }
-        }
+    private func easel(_ draft: Draft) -> some View {
+        Easel(
+            duck: SpriteImages.duck(model.kind(draft.duck), .stand), kind: model.kind(draft.duck), draft: binding(draft))
     }
 
-    private var easel: some View {
-        Easel(duck: SpriteImages.duck(model.kind(duck), .stand), kind: model.kind(duck), draft: $draft)
+    /// Keeps showing the last state while the painting fades out.
+    private func binding(_ draft: Draft) -> Binding<Draft> {
+        Binding(get: { model.draft ?? draft }, set: { if model.draft != nil { model.draft = $0 } })
     }
 
     private func finish(_ draft: Draft) {
@@ -401,113 +350,8 @@ struct WardrobeView: View {
         model.slot = draft.slot
         withAnimation(Self.spring) {
             model.add(piece)
-            self.draft = nil
+            model.draft = nil
         }
         wear(.piece(piece.id), duck)
     }
-}
-
-/// A piece while it is painted.
-struct Draft {
-    /// Stays the same, whatever happens in other windows.
-    let duck: Int
-    let slot: Piece.Slot
-    var id: String?
-    var name: String?
-    var cells = Piece.empty
-    var history: [[Int]] = []
-    var color = 0xD8434E
-    var erases = false
-
-    init(duck: Int, slot: Piece.Slot) {
-        self.duck = duck
-        self.slot = slot
-    }
-
-    init(_ piece: Piece, duck: Int) {
-        self.init(duck: duck, slot: piece.slot)
-        id = piece.id
-        name = piece.name
-        cells = piece.cells
-    }
-
-    var isEmpty: Bool { cells == Piece.empty }
-
-    mutating func undo() {
-        if let last = history.popLast() { cells = last }
-    }
-}
-
-/// Large duck to paint on.
-private struct Easel: View {
-    let duck: CGImage
-    let kind: Kind
-    @Binding var draft: Draft?
-    /// Last cell of the current stroke.
-    @State private var last: (column: Int, row: Int)?
-    /// Where the current stroke started.
-    @State private var start: CGPoint?
-    @State private var strokeIsSaved = false
-
-    private let cell: CGFloat = 21
-    /// Top left corner of the head.
-    private let origin = CGPoint(x: 76, y: 185)
-
-    var body: some View {
-        Canvas { context, _ in
-            let cells = draft?.cells ?? Piece.empty
-            let size = CGSize(width: CGFloat(duck.width) * cell, height: CGFloat(duck.height) * cell)
-            context.draw(
-                Image(decorative: duck, scale: 1).interpolation(.none),
-                in: CGRect(
-                    origin: CGPoint(x: origin.x - CGFloat(Sprites.headColumn(kind)) * cell, y: origin.y), size: size))
-            for (i, color) in cells.enumerated() where color != Piece.clear {
-                context.fill(Path(corner(i).square(cell)), with: .color(Color(rgb: color)))
-            }
-            for i in cells.indices {
-                context.fill(Path(corner(i).square(2).offsetBy(dx: -1, dy: -1)), with: .color(.primary.opacity(0.3)))
-            }
-        }
-        .contentShape(.rect)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged {
-                    // An interrupted stroke never ends, so a new one is recognised by its start.
-                    if start != $0.startLocation {
-                        last = nil
-                        strokeIsSaved = false
-                    }
-                    start = $0.startLocation
-                    paint(at: $0.location)
-                }
-                .onEnded { _ in
-                    last = nil
-                    start = nil
-                })
-        .accessibilityLabel("Malfläche")
-    }
-
-    private func corner(_ index: Int) -> CGPoint {
-        CGPoint(
-            x: origin.x + CGFloat(index % Piece.columns.count + Piece.columns.lowerBound) * cell,
-            y: origin.y + CGFloat(index / Piece.columns.count + Piece.rows.lowerBound) * cell)
-    }
-
-    private func paint(at point: CGPoint) {
-        guard var draft else { return }
-        let here = (column: Int(((point.x - origin.x) / cell).rounded(.down)), row: Int(((point.y - origin.y) / cell).rounded(.down)))
-        let stroke = Piece.line(from: last ?? here, to: here)
-        last = here
-        let before = draft.cells
-        for i in stroke { draft.cells[i] = draft.erases ? Piece.clear : draft.color }
-        guard draft.cells != before else { return }
-        // One undo step per stroke, and only if it changes something.
-        if !strokeIsSaved { draft.history.append(before) }
-        strokeIsSaved = true
-        self.draft = draft
-    }
-}
-
-extension CGPoint {
-    fileprivate func square(_ size: CGFloat) -> CGRect { CGRect(origin: self, size: CGSize(width: size, height: size)) }
 }

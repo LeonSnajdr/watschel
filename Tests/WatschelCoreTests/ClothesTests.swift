@@ -57,13 +57,26 @@ private func piece(_ id: String) -> Piece { Piece.builtIn.first { $0.id == id }!
 
     @Test func tintChangesOnlyMainColours() {
         let beanie = piece("beanie")
-        let blue = beanie.tinted(4)
+        let blue = beanie.tinted(0x3D78B8)
         #expect(blue.cells.contains(0x3D78B8))
         #expect(!blue.cells.contains(0xD8434E))
         #expect(blue.cells.filter { $0 == 0xFFF8EC } == beanie.cells.filter { $0 == 0xFFF8EC })
-        #expect(beanie.defaultTint == 0)
-        #expect(beanie.tinted(99) == beanie)
+        #expect(beanie.defaultTint == 0xD8434E)
+        #expect(beanie.tinted(-5) == beanie)
         #expect(!piece("crown").canBeTinted)
+
+        // Any colour works and stays different from its shade.
+        for color in [0x000000, 0xFFFFFF, 0x12AB90] {
+            let own = beanie.tinted(color)
+            #expect(own.cells.contains(color))
+            #expect(Set(own.cells).count == Set(beanie.cells).count)
+        }
+    }
+
+    @Test func colorsSurviveConversion() {
+        for color in Piece.tints.map(\.main) + [0x000000, 0xFFFFFF, 0x808080, 0xFF0001, 0x00FF7F, 0x0102FF] {
+            #expect(HSV(rgb: color).rgb == color)
+        }
     }
 
     @Test func outfitFindsPieces() {
@@ -77,7 +90,7 @@ private func piece(_ id: String) -> Piece { Piece.builtIn.first { $0.id == id }!
 
     @Test func outfitSurvivesSaving() throws {
         var outfit = Outfit()
-        outfit[.head] = .piece("rain", tint: 3)
+        outfit[.head] = .piece("rain", tint: 0x12AB90)
         #expect(try JSONDecoder().decode(Outfit.self, from: JSONEncoder().encode(outfit)) == outfit)
     }
 

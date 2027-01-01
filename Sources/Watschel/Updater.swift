@@ -13,6 +13,7 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
         case failed(String)
     }
 
+    nonisolated static let releases = URL(string: "https://github.com/LeonSnajdr/watschel/releases/latest")!
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     /// Result of the last check, for the settings.
     private(set) var status: String?
@@ -21,7 +22,12 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
     private(set) var notes = ""
 
     var checksAutomatically = true {
-        didSet { sparkle.automaticallyChecksForUpdates = checksAutomatically }
+        didSet {
+            sparkle.automaticallyChecksForUpdates = checksAutomatically
+            // Sparkle reports this as off while it does not check.
+            let installs = sparkle.automaticallyDownloadsUpdates
+            if installs != installsAutomatically { installsAutomatically = installs }
+        }
     }
     var installsAutomatically = false {
         didSet { sparkle.automaticallyDownloadsUpdates = installsAutomatically }
@@ -30,6 +36,7 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
     @ObservationIgnored private var sparkle: SPUUpdater!
     @ObservationIgnored private var window: NSWindow?
     @ObservationIgnored private var answer: ((SPUUserUpdateChoice) -> Void)?
+    @ObservationIgnored private var cancelDownload: (() -> Void)?
     @ObservationIgnored private var expectedBytes: UInt64 = 0
     @ObservationIgnored private var loadedBytes: UInt64 = 0
 
@@ -42,7 +49,11 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
 
     // MARK: Actions
 
-    func check() { sparkle.checkForUpdates() }
+    func check() {
+        // Sparkle ignores the request while it is looking by itself.
+        if sparkle.sessionInProgress, window == nil { status = "Suche läuft schon, gleich nochmal versuchen." }
+        sparkle.checkForUpdates()
+    }
 
     func install() {
         phase = .working("Wird geladen …", progress: nil)
@@ -51,9 +62,11 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
 
     func closeWindow() { window?.close() }
 
-    /// Closing the window in any way means "later".
+    /// Closing the window in any way means "later", also while the update is loading.
     func windowWillClose(_ notification: Notification) {
         window = nil
+        cancelDownload?()
+        cancelDownload = nil
         reply(.dismiss)
     }
 
@@ -104,6 +117,7 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
+        cancelDownload = cancellation
         expectedBytes = 0
         loadedBytes = 0
     }
@@ -116,14 +130,19 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
         phase = .working("Wird geladen …", progress: min(Double(loadedBytes) / Double(expectedBytes), 1))
     }
 
-    func showDownloadDidStartExtractingUpdate() { phase = .working("Wird ausgepackt …", progress: nil) }
+    func showDownloadDidStartExtractingUpdate() {
+        cancelDownload = nil
+        phase = .working("Wird ausgepackt …", progress: nil)
+    }
 
     func showExtractionReceivedProgress(_ progress: Double) {
         phase = .working("Wird ausgepackt …", progress: progress)
     }
 
-    /// The user already said yes in the offer.
-    func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) { reply(.install) }
+    /// The user already said yes in the offer, unless the window was closed since.
+    func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        reply(window == nil ? .dismiss : .install)
+    }
 
     func showInstallingUpdate(
         withApplicationTerminated terminated: Bool, retryTerminatingApplication: @escaping () -> Void

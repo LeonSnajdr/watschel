@@ -31,8 +31,26 @@ enum SpriteImages {
         image(Sprites.grid(kind, pose, wearing: pieces))
     }
 
+    private struct Portrait: Hashable {
+        let kind: Kind
+        let pieces: [Piece]
+        let firstRow: Int
+    }
+
+    /// Mixing a colour draws all tiles again and again, but only one of them changes.
+    private static var portraits: [Portrait: CGImage] = [:]
+
     /// Head of a standing duck with room for the clothes, for tiles and buttons.
     static func portrait(_ kind: Kind, wearing pieces: [Piece], from firstRow: Int) -> CGImage {
+        let key = Portrait(kind: kind, pieces: pieces, firstRow: firstRow)
+        if let known = portraits[key] { return known }
+        if portraits.count >= 200 { portraits = [:] }
+        let portrait = drawPortrait(kind, wearing: pieces, from: firstRow)
+        portraits[key] = portrait
+        return portrait
+    }
+
+    private static func drawPortrait(_ kind: Kind, wearing pieces: [Piece], from firstRow: Int) -> CGImage {
         let size = 17
         let grid = Sprites.grid(kind, .stand, wearing: pieces)
         let standing = Sprites.grid(kind, .stand)

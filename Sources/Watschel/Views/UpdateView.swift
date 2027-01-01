@@ -24,9 +24,14 @@ struct UpdateView: View {
                     ProgressView(value: progress).progressViewStyle(.linear).tint(.duckGreen)
                 case .failed(let message):
                     text("Hat nicht geklappt", message)
-                    Button("Schließen") { updater.closeWindow() }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .keyboardShortcut(.defaultAction)
+                    VStack(spacing: 6) {
+                        Button("Schließen") { updater.closeWindow() }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .keyboardShortcut(.defaultAction)
+                        Link("Von Hand laden", destination: Updater.releases)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 30)
+                    }
                 }
             }
             .padding(24)

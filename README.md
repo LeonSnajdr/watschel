@@ -16,7 +16,13 @@ Die Logik lässt sich auch ohne Mac testen: `./test.sh` (braucht Docker).
 
 ## Installieren
 
-`Watschel.dmg` vom [neuesten Release](https://github.com/LeonSnajdr/watschel/releases/latest) laden, Watschel in den Programme-Ordner ziehen und dort öffnen. Die App ist nicht bei Apple registriert, deshalb beim ersten Mal: Warnung schließen, dann Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“. Updates kommen danach in der App.
+`Watschel.dmg` vom [neuesten Release](https://github.com/LeonSnajdr/watschel/releases/latest) laden, Watschel in den Programme-Ordner ziehen und dort öffnen. Die App ist nicht bei Apple registriert, deshalb beim ersten Mal:
+
+1. Warnung mit „Fertig“ schließen (nicht „In den Papierkorb legen“).
+2. Systemeinstellungen → Datenschutz & Sicherheit, ganz nach unten scrollen, „Dennoch öffnen“.
+3. Nochmal „Dennoch öffnen“ und mit Touch ID oder Passwort bestätigen.
+
+Danach wohnt oben in der Menüleiste eine kleine Ente, darin steckt alles Weitere. Updates kommen direkt in der App.
 
 ## Neue Version veröffentlichen
 

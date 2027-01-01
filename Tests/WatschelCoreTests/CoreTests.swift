@@ -211,6 +211,50 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         #expect(zip(places, places.dropFirst()).allSatisfy { $1 - $0 > 10 })
     }
 
+    @Test func stayingDuckReachesItsBread() {
+        for seed in 0..<20 as Range<UInt64> {
+            let floor = build([])
+            var world = family(seed: seed, on: floor)
+            world.setStays(world.ducks[0].id, true)
+            world.feed(world.ducks[0].id, pieces: 1)
+            #expect(world.run(5, floor).contains(.munch))
+        }
+    }
+
+    @Test func nightsAreNoticedAfterwards() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        func phase(_ day: Int, _ hour: Int) -> DayPhase {
+            let date = calendar.date(from: DateComponents(year: 2027, month: 3, day: day, hour: hour))!
+            return DayPhase(date, calendar: calendar)
+        }
+        #expect(phase(1, 23) == phase(2, 3))
+        #expect(phase(1, 23).isNight)
+        #expect(!phase(2, 7).isNight)
+        // The Mac slept from one evening to the next morning or night.
+        #expect(phase(1, 21) != phase(2, 8))
+        #expect(phase(1, 23) != phase(2, 23))
+    }
+
+    @Test func calmMeansNothingMoves() {
+        var world = World(seed: 7)
+        world.setChicks(2)
+        let floor = platforms(windows: [], screens: [screen], headroom: 66, minWidth: 90)
+        #expect(!world.isCalm)
+        var calm = 0
+        for _ in 0..<3000 {
+            let before = world.ducks.map(\.body.x)
+            let wasCalm = world.isCalm
+            _ = world.tick(1.0 / 30, platforms: floor)
+            guard wasCalm, world.isCalm else { continue }
+            calm += 1
+            #expect(world.ducks.map(\.body.x) == before)
+        }
+        #expect(calm > 300)
+        world.feed()
+        #expect(!world.isCalm)
+    }
+
     @Test func stayingDuckDoesNotMove() {
         var world = World(seed: 3)
         world.setChicks(0)

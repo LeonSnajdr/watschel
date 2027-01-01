@@ -44,7 +44,7 @@ public struct Piece: Codable, Hashable, Identifiable, Sendable {
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
-        name = String(try values.decode(String.self, forKey: .name).prefix(30))
+        name = String(try values.decode(String.self, forKey: .name).unicodeScalars.prefix(30))
         slot = try values.decode(Slot.self, forKey: .slot)
         cells = try values.decode([Int].self, forKey: .cells)
         guard !id.isEmpty, id.count <= 50, cells.count == Self.empty.count,
@@ -57,28 +57,35 @@ public struct Piece: Codable, Hashable, Identifiable, Sendable {
     // MARK: Colours
 
     /// Main and second colour.
-    public static let tints: [(name: String, main: Int, second: Int)] = [
-        ("Rot", 0xD8434E, 0xB22F3C), ("Orange", 0xE8853A, 0xC4661F), ("Gelb", 0xF4CF58, 0xD9A832),
-        ("Grün", 0x63A557, 0x46833C), ("Blau", 0x3D78B8, 0x6FA3DC), ("Lila", 0x9B6FC4, 0x7A4FA3),
-        ("Rosa", 0xF48FB1, 0xD9658F), ("Dunkel", 0x2F2B33, 0x4A4650),
+    public static let tints: [(main: Int, second: Int)] = [
+        (0xD8434E, 0xB22F3C), (0xE8853A, 0xC4661F), (0xF4CF58, 0xD9A832), (0x63A557, 0x46833C),
+        (0x3D78B8, 0x6FA3DC), (0x9B6FC4, 0x7A4FA3), (0xF48FB1, 0xD9658F), (0x2F2B33, 0x4A4650),
     ]
 
     /// Only our own pieces can be tinted, painted ones have exactly the colours they were painted with.
     public var canBeTinted: Bool { Self.mainColors[id] != nil }
 
-    public var defaultTint: Int? {
-        Self.mainColors[id].flatMap { colors in Self.tints.firstIndex { $0.main == colors[0] } }
-    }
+    /// RGB colour.
+    public var defaultTint: Int? { Self.mainColors[id]?[0] }
 
+    /// - Parameter tint: any RGB colour for the main parts, the second colour follows.
     public func tinted(_ tint: Int?) -> Piece {
-        guard let tint, Self.tints.indices.contains(tint), tint != defaultTint, let colors = Self.mainColors[id]
+        guard let tint, (0...0xFFFFFF).contains(tint), tint != defaultTint, let colors = Self.mainColors[id]
         else { return self }
+        let second = Self.tints.first { $0.main == tint }?.second ?? Self.shade(tint)
         var result = self
         result.cells = cells.map { cell in
-            if cell == colors[0] { return Self.tints[tint].main }
-            return colors.count > 1 && cell == colors[1] ? Self.tints[tint].second : cell
+            if cell == colors[0] { return tint }
+            return colors.count > 1 && cell == colors[1] ? second : cell
         }
         return result
+    }
+
+    /// Darker, or lighter if the colour is already dark.
+    private static func shade(_ color: Int) -> Int {
+        var hsv = HSV(rgb: color)
+        hsv.value = hsv.value > 0.35 ? hsv.value * 0.78 : hsv.value + 0.15
+        return hsv.rgb
     }
 
     // MARK: Painting

@@ -34,7 +34,8 @@ public struct Platform: Equatable, Sendable {
 
     public var width: CGFloat { maxX - minX }
 
-    public func contains(_ x: CGFloat) -> Bool { x >= minX && x <= maxX }
+    /// A little tolerant, because an offset added to the origin again can be rounded to just beside the edge.
+    public func contains(_ x: CGFloat) -> Bool { x >= minX - 0.001 && x <= maxX + 0.001 }
 }
 
 /// Builds the lines ducks can stand on.
@@ -48,7 +49,7 @@ public func platforms(
     windows: [WindowInfo], screens: [CGRect], headroom: CGFloat, minWidth: CGFloat, inset: CGFloat = 0
 ) -> [Platform] {
     var result: [Platform] = []
-    for (index, screen) in screens.enumerated() {
+    for (index, screen) in screens.enumerated() where screen.width > 2 * inset {
         result.append(
             Platform(id: -1 - index, minX: screen.minX + inset, maxX: screen.maxX - inset, y: screen.minY,
                 originX: screen.minX))

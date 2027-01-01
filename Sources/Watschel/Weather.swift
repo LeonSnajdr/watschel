@@ -8,6 +8,8 @@ final class WeatherView: NSView {
     private let amount: CGFloat
     private var particles: [CALayer] = []
     private var butterflies: Task<Void, Never>?
+    /// Slow enough for pixel art and easy on the battery.
+    private static let frameRate = CAFrameRateRange(minimum: 10, maximum: 20, preferred: 15)
 
     /// - Parameter amount: 1 is a little, more is denser.
     init(season: Season, amount: CGFloat) {
@@ -40,7 +42,7 @@ final class WeatherView: NSView {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(pause))
                 guard !Task.isCancelled, let self else { return }
-                flyButterfly()
+                if window?.occlusionState.contains(.visible) == true { flyButterfly() }
                 pause = .random(in: 25...60) / amount
             }
         }
@@ -76,6 +78,7 @@ final class WeatherView: NSView {
             fall.duration = Double(bounds.height / .random(in: 16...34)) * (season == .autumn ? 0.7 : 1)
             fall.timeOffset = .random(in: 0...fall.duration)
             fall.repeatCount = .infinity
+            fall.preferredFrameRateRange = Self.frameRate
             fall.isRemovedOnCompletion = false
             particle.add(fall, forKey: "fall")
             layer?.addSublayer(particle)
@@ -101,6 +104,7 @@ final class WeatherView: NSView {
         }
         path.calculationMode = .cubic
         path.duration = max(bounds.width / 55, 9)
+        path.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
 
         let wings = CAKeyframeAnimation(keyPath: "contents")
         wings.values = frames
@@ -131,7 +135,6 @@ final class WeatherPanels {
 
     func show(_ season: Season, amount: CGFloat, overFullScreen: Bool) {
         hide()
-        guard amount > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         panels = NSScreen.screens.map { screen in
             let panel = NSPanel(
                 contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -149,6 +152,14 @@ final class WeatherPanels {
             panel.setFrame(screen.frame, display: true)
             panel.orderFrontRegardless()
             return panel
+        }
+    }
+
+    /// Shows it again on all other screens.
+    func hide(on screens: [CGRect]) {
+        for panel in panels {
+            let isCovered = screens.contains { $0.intersects(panel.frame) }
+            if isCovered == panel.isVisible { isCovered ? panel.orderOut(nil) : panel.orderFrontRegardless() }
         }
     }
 

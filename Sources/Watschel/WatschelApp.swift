@@ -21,7 +21,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.openWardrobe = { [weak self] in self?.showWardrobe() }
-        statusMenu = StatusMenu(model: model) { [weak self] in self?.showSettings() }
+        statusMenu = StatusMenu(
+            model: model, openSettings: { [weak self] in self?.showSettings() },
+            openWelcome: { [weak self] in self?.showWelcome() })
         model.start()
         updater.start()
         if !model.welcomed { showWelcome() }
@@ -30,8 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     /// Opening the app again is the way in if the menu bar icon does not fit next to the notch.
+    /// The ducks are windows too, so the flag does not help.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !hasVisibleWindows { model.welcomed ? showSettings() : showWelcome() }
+        if !windows.values.contains(where: \.isVisible) { model.welcomed ? showSettings() : showWelcome() }
         return false
     }
 

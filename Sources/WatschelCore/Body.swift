@@ -42,15 +42,26 @@ public struct Body: Sendable {
         return platform
     }
 
+    /// How far a floor is to the side or above. Of equal ones the highest comes first.
+    private func detour(to floor: Platform) -> (CGFloat, CGFloat) {
+        (floor.distance(to: x) + max(floor.y - y, 0), -floor.y)
+    }
+
     mutating func fall(_ dt: CGFloat, _ platforms: [Platform], maxSpeed: CGFloat) {
         fallSpeed = min(fallSpeed + 900 * dt, maxSpeed)
         let nextY = y - fallSpeed * dt
         let below = platforms.filter { $0.contains(x) && $0.y <= y }
         if let target = below.max(by: { $0.y < $1.y }) {
             if target.y >= nextY { land(on: target, x: x) } else { y = nextY }
-        } else if let floor = platforms.filter({ $0.id < 0 }).min(by: { $0.distance(to: x) < $1.distance(to: x) }) {
-            // Off every screen, for example after a display was unplugged.
-            land(on: floor, x: x)
+        } else if let floor = platforms.filter({ $0.id < 0 }).min(by: { detour(to: $0) < detour(to: $1) }) {
+            if floor.y >= nextY || floor.distance(to: x) > 50 {
+                // Below the floor, or off every screen, for example after a display was unplugged.
+                land(on: floor, x: x)
+            } else {
+                // Right at the side of a screen, where nothing can stand.
+                x = min(max(x, floor.minX), floor.maxX)
+                y = nextY
+            }
         }
     }
 }
