@@ -20,11 +20,17 @@ public struct Feel: Sendable {
     public internal(set) var sleepiness: CGFloat = 0
     /// 0 stands, 1 sits on its feet.
     public internal(set) var tuck: CGFloat = 0
+    /// Like in `Tipping`.
+    var tilt: CGFloat = 0
+    var headTilt: CGFloat = 0
+    var kick: CGFloat = 0
+    var phase: CGFloat = 0
 
     var squashSpeed: CGFloat = 0
     var leanSpeed: CGFloat = 0
     var swingSpeed: CGFloat = 0
     var liftSpeed: CGFloat = 0
+    private var tiltSpeed: CGFloat = 0
     /// Nothing swings any more.
     private(set) var isSettled = true
 
@@ -33,6 +39,11 @@ public struct Feel: Sendable {
         var squash: CGFloat = 1
         var lean: CGFloat = 0
         var swingDamping: CGFloat = 7
+        /// On the way over, nil to roll back from wherever it is.
+        var tilt: CGFloat?
+        var tiltDamping: CGFloat = 23
+        var kick: CGFloat = 0
+        var kicksPerSecond: CGFloat = 15
     }
 
     static let gravity: CGFloat = 150
@@ -48,7 +59,7 @@ public struct Feel: Sendable {
         }
         isSettled =
             lift == 0 && abs(squash - goal.squash) < 0.004 && abs(squashSpeed) < 0.03 && abs(lean - goal.lean) < 0.03
-            && abs(leanSpeed) < 0.2 && abs(swing) < 0.03 && abs(swingSpeed) < 0.2
+            && tilt == 0 && headTilt == 0 && kick == 0 && goal.kick == 0 && abs(leanSpeed) < 0.2 && abs(swing) < 0.03 && abs(swingSpeed) < 0.2
         return landed
     }
 
@@ -60,6 +71,8 @@ public struct Feel: Sendable {
         swingSpeed += (-swing * 150 - swingSpeed * goal.swingDamping) * dt
         swing = min(max(swing + swingSpeed * dt, -5), 5)
 
+        turn(dt, to: goal)
+
         guard lift > 0 || liftSpeed > 0 else { return false }
         liftSpeed -= Self.gravity * dt
         lift += liftSpeed * dt
@@ -70,10 +83,27 @@ public struct Feel: Sendable {
         return true
     }
 
+    private mutating func turn(_ dt: CGFloat, to goal: Goal) {
+        if let way = goal.tilt {
+            tilt = way
+            tiltSpeed = 0
+        } else if tilt != 0 {
+            tiltSpeed += (-tilt * 260 - tiltSpeed * goal.tiltDamping) * dt
+            tilt += tiltSpeed * dt
+            if abs(tilt) < 0.005, abs(tiltSpeed) < 0.05 { (tilt, tiltSpeed) = (0, 0) }
+        }
+        headTilt += (tilt - headTilt) * min(1, dt * 28)
+        if tilt == 0, abs(headTilt) < 0.005 { headTilt = 0 }
+        kick += (goal.kick - kick) * min(1, dt * 9)
+        if goal.kick == 0, kick < 0.02 { kick = 0 }
+        if kick > 0 { phase += dt * goal.kicksPerSecond }
+    }
+
     /// For people who asked macOS for less motion.
     mutating func freeze() {
         (squash, lean, swing, lift) = (1, 0, 0, 0)
         (squashSpeed, leanSpeed, swingSpeed, liftSpeed) = (0, 0, 0, 0)
+        (tilt, tiltSpeed, headTilt, kick) = (0, 0, 0, 0)
         isSettled = true
     }
 }

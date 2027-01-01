@@ -100,6 +100,90 @@ private func isQuack(_ event: Event) -> Bool { if case .quack = event { true } e
         #expect(world.ducks[0].feel.joy == 0)
     }
 
+    /// Strokes until it lies on its back.
+    private func tippedMama(asleep: Bool = false) -> World {
+        var world = family()
+        if asleep {
+            world.isNight = true
+            world.run(20)
+        }
+        _ = world.rub(0, asleep ? 7 : 5)
+        #expect(world.ducks[0].feel.tilt > 0.9)
+        return world
+    }
+
+    @Test func tipsOverAndGetsUp() {
+        var world = family(0)
+        var highest: CGFloat = 0
+        let events = world.rub(0, 4) { highest = max(highest, $0.ducks[0].feel.tilt) }
+        #expect(highest > 0.9)
+        #expect(events.contains { if case .bigHeart = $0 { true } else { false } })
+        world.run(6)
+        #expect(world.ducks[0].tipping == nil)
+        #expect(world.isCalm || world.ducks[0].feel.isSettled)
+    }
+
+    @Test func strokingKeepsItOnItsBack() {
+        var world = tippedMama()
+        _ = world.rub(0, 10) { #expect($0.ducks[0].feel.tilt > 0.9) }
+        world.run(4)
+        #expect(world.ducks[0].feel.tilt == 0)
+    }
+
+    @Test func aClickLetsItGetUpEarlier() {
+        var world = tippedMama()
+        _ = world.click(0)
+        world.run(0.9)
+        #expect(world.ducks[0].feel.tilt < 0.1)
+    }
+
+    @Test func sleepsOnItsBack() {
+        var world = tippedMama(asleep: true)
+        world.run(60)
+        #expect(world.ducks[0].feel.tilt > 0.9 && world.ducks[0].isAsleep)
+        #expect(world.ducks[0].pose.eyes == .closed)
+        for _ in 0..<3 { _ = world.click(0) }
+        world.run(2)
+        #expect(world.ducks[0].feel.tilt == 0 && !world.ducks[0].isAsleep)
+    }
+
+    @Test func liftedWhileLying() {
+        var world = tippedMama()
+        let id = world.ducks[0].id
+        var last = world.ducks[0].feel.tilt
+        for i in 0..<60 {
+            world.hold(id, x: 700, y: 70 + CGFloat(i))
+            _ = world.tick(1.0 / 60, platforms: floor)
+            #expect(abs(world.ducks[0].feel.tilt - last) < 0.16)
+            last = world.ducks[0].feel.tilt
+        }
+        #expect(abs(last) < 0.05)
+    }
+
+    @Test func rollsBackWhileFalling() {
+        var world = tippedMama()
+        for _ in 0..<60 { _ = world.tick(1.0 / 60, platforms: [Platform(id: -2, minX: 0, maxX: 1400, y: -500, originX: 0)]) }
+        #expect(abs(world.ducks[0].feel.tilt) < 0.05)
+    }
+
+    @Test func nobodyDragsALyingDuckAway() {
+        var world = tippedMama()
+        world.hasSnow = true
+        world.feed()
+        world.buildSnowman()
+        world.celebrate()
+        let x = world.ducks[0].body.x
+        _ = world.rub(0, 3) { #expect($0.ducks[0].feel.tilt > 0.9 && $0.ducks[0].body.x == x) }
+    }
+
+    @Test func chickSlidesOffBeforeMamaTips() {
+        var world = family()
+        world.mood = .cuddly
+        world.run(60)
+        #expect(world.ducks[3].onBack)
+        _ = world.rub(0, 6) { if $0.ducks[0].feel.tilt > 0.01 { #expect(!$0.ducks[3].onBack) } }
+    }
+
     @Test func strokedDuckStandsStill() {
         var world = family()
         world.feed()

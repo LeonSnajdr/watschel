@@ -11,6 +11,8 @@ public struct Duck: Identifiable, Sendable {
         case cheer
         /// Rolls a snowball, moved by `build`.
         case push
+        /// Falls on its back for joy. Lies there as long as it likes.
+        case tipped(since: CGFloat)
         /// Clicked too often.
         case dizzy
         case hop(from: CGPoint, platform: Int, x: CGFloat)
@@ -61,7 +63,7 @@ public struct Duck: Identifiable, Sendable {
         var pose = Pose(eyes: eyes, blush: feel.joy > 0.55 ? 2 : feel.joy > 0.25 ? 1 : 0, yawns: yawn != nil)
         let hidden = Int((feel.tuck * CGFloat(Pose.feet(kind))).rounded())
         switch state {
-        case .rest, .dizzy: pose.legs = hidden == 0 ? .stand : .tucked(hidden)
+        case .rest, .dizzy, .tipped: pose.legs = hidden == 0 ? .stand : .tucked(hidden)
         case .fall, .held, .hop: pose.flaps = !isAsleep
         case .cheer: pose.flaps = feel.liftSpeed > 0
         case .walk, .push: pose.legs = Int(steps / 0.2) % 2 == 0 ? .stand : .step
@@ -69,9 +71,19 @@ public struct Duck: Identifiable, Sendable {
         return pose
     }
 
+    /// Nil as long as it can be shown with one of the normal pictures.
+    public var tipping: Tipping? {
+        guard abs(feel.tilt) > 0.012 || abs(feel.headTilt) > 0.012 || feel.kick > 0.05 else { return nil }
+        return Tipping(tilt: feel.tilt, headTilt: feel.headTilt, kick: feel.kick, phase: feel.phase, tuck: feel.tuck)
+    }
+
+    /// Stroked while lying on its back.
+    var isTickled: Bool { time - touch.lastStroke < 0.35 }
+
     private var eyes: Pose.Eyes {
         if case .dizzy = state { return .dizzy(Int(time * 13) % 8) }
         if yawn != nil { return .closed }
+        if case .tipped = state, !isAsleep { return .happy }
         let smiles = feel.joy > 0.1 || time < smilesUntil
         if isAsleep { return smiles ? .happy : .closed }
         if feel.sleepiness > 0.28, !smiles { return .half }

@@ -140,8 +140,10 @@ extension World {
         guard let platform = snowman!.body.ride(platforms) else { return crumble() }
         // Waits for somebody who is played with.
         if let i = snowman!.builder.flatMap(index), ducks[i].body.platformID != nil {
-            if case .dizzy = ducks[i].state { return }
-            if ducks[i].isTouched { return }
+            switch ducks[i].state {
+            case .dizzy, .tipped: return
+            default: if ducks[i].isTouched { return }
+            }
         }
         // Melting takes real time, building only as long as it can be seen.
         snowman!.age += snowman!.isFinished ? elapsed : dt

@@ -81,7 +81,7 @@ public enum Sprites {
                 // Remove the folded wing before drawing the raised one.
                 for y in 9...12 { rows[y] = rows[y].map { $0 == "s" ? "w" : $0 } }
             }
-            for (y, from, to) in isMama ? mamaWing : chickWing {
+            for (y, from, to) in wing(kind) {
                 for x in from...to { rows[y][x] = "s" }
                 if from > 0 { rows[y][from - 1] = "o" }
                 if y < (isMama ? 7 : 6) { rows[y][to + 1] = "o" }
@@ -103,6 +103,9 @@ public enum Sprites {
 
     /// The middle of the head, seen from the middle of the sprite.
     public static func headOffset(_ kind: Kind) -> CGFloat { kind == .mama ? 3 : 1 }
+
+    /// Rows with the columns of a raised wing.
+    static func wing(_ kind: Kind) -> [(Int, Int, Int)] { kind == .mama ? mamaWing : chickWing }
 
     /// Left edge of the head.
     public static func headColumn(_ kind: Kind) -> Int { kind == .mama ? 9 : 2 }
@@ -136,7 +139,7 @@ public enum Sprites {
         return grid
     }
 
-    private static func colors(_ kind: Kind) -> [Character: Int] {
+    static func colors(_ kind: Kind) -> [Character: Int] {
         let body: [Character: Int] =
             kind == .mama
             ? ["w": 0xFFFAF0, "s": 0xDCCFB8, "o": 0x6B5140]

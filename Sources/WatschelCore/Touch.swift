@@ -64,6 +64,7 @@ extension World {
         if strokes { touch.lastStroke = time }
         ducks[i].touch = touch
 
+        if case .tipped = ducks[i].state { return }
         // It leans into the hand.
         let pull = min(max(way, -4), 4)
         ducks[i].feel.leanSpeed += pull * (strokes ? 3.2 * (1 - ducks[i].feel.sleepiness * 0.6) : 0.35)
@@ -73,6 +74,11 @@ extension World {
     /// Joy and hearts.
     mutating func enjoy(_ i: Int, _ elapsed: TimeInterval) {
         let duck = ducks[i]
+        if case .tipped = duck.state {
+            // Only the smile of somebody who sleeps fades meanwhile.
+            if duck.isAsleep, !duck.isTickled { ducks[i].feel.joy = max(0, duck.feel.joy - elapsed / 2) }
+            return
+        }
         guard duck.isStroked else {
             ducks[i].feel.joy = max(0, duck.feel.joy - elapsed / 1.6)
             return
@@ -85,6 +91,49 @@ extension World {
             ducks[i].touch.heart = 1
             heart(i)
         }
+        if joy >= 1, !reducesMotion, !duck.onBack, duck.body.platformID != nil {
+            set(i, .tipped(since: 0), 0)
+            if !duck.isAsleep { events.append(.quack(duck.kind, pitch: 1.25)) }
+        }
+    }
+
+    // MARK: On the back
+
+    /// Tips over, lies there and rolls back. Stroking keeps it there, and so does sleeping.
+    mutating func lie(_ i: Int, _ since: CGFloat, _ dt: CGFloat) {
+        let duck = ducks[i]
+        let pixel = duck.pixel * scale
+        let stays = Tipping.lying.contains(since) && (duck.isTickled || duck.isAsleep)
+        let now = stays ? since : since + dt
+        func passes(_ time: CGFloat) -> Bool { since < time && now >= time }
+        ducks[i].state = .tipped(since: now)
+
+        if passes(0.14) { ducks[i].feel.liftSpeed = 11 }
+        if passes(0.6) {
+            ducks[i].feel.squashSpeed -= 2.6
+            events.append(.dust(duck.body.feet))
+            events.append(.bigHeart(CGPoint(x: duck.body.x, y: duck.body.y + 15 * pixel)))
+        }
+        if passes(2.55) { ducks[i].feel.liftSpeed = 10 }
+        if (0.9...2.35).contains(now), !duck.isAsleep || duck.isTickled {
+            ducks[i].touch.heart -= dt * (duck.isTickled ? 5 : 3)
+            if ducks[i].touch.heart < 0 {
+                ducks[i].touch.heart = 1
+                heart(i)
+            }
+        }
+        guard now >= Tipping.length else { return }
+        heart(i)
+        ducks[i].feel.joy = 0.25
+        ducks[i].touch.turns = []
+        set(i, .rest, 1)
+    }
+
+    func setTipping(_ goal: inout Feel.Goal, _ duck: Duck, _ since: CGFloat) {
+        goal.tilt = Tipping.tilt(at: since)
+        goal.kicksPerSecond = duck.isAsleep ? 7 : duck.isTickled ? 25 : 15
+        guard duck.feel.tilt > 0.9, since < 2.4 else { return }
+        goal.kick = duck.isAsleep ? (duck.isTickled ? 0.35 : 0) : 1
     }
 
     mutating func heart(_ i: Int) {
@@ -117,6 +166,11 @@ extension World {
         guard ducks[i].feel.sleepiness <= 0.3 else { return tap(i) }
 
         stayUp(i)
+        if case .tipped(let since) = ducks[i].state {
+            // Gets up a bit earlier.
+            if (0.66...2.3).contains(since) { ducks[i].state = .tipped(since: 2.3) }
+            return events.append(.quack(kind, pitch: 1.2))
+        }
         ducks[i].touch.clicks = time - ducks[i].touch.lastClick < 0.55 ? ducks[i].touch.clicks + 1 : 1
         ducks[i].touch.lastClick = time
         if case .dizzy = ducks[i].state { return events.append(.quack(kind, pitch: 0.75)) }
@@ -141,7 +195,7 @@ extension World {
         ducks[i].touch.lastTap = time
         if ducks[i].touch.taps >= 3 { return startle(i) }
         ducks[i].bed.drowsyUntil = time + 3.5
-        ducks[i].yawnBegan = time + 0.35
+        if case .tipped = ducks[i].state {} else { ducks[i].yawnBegan = time + 0.35 }
         events.append(.quack(ducks[i].kind, pitch: 0.62 + Double(ducks[i].touch.taps) * 0.08))
     }
 
@@ -152,6 +206,10 @@ extension World {
         ducks[i].touch.taps = 0
         getUp(i, after: 0)
         ducks[i].bed.isIn = false
+        if case .tipped = ducks[i].state {
+            set(i, .rest, 1)
+            ducks[i].feel.joy = 0.3
+        }
         if !reducesMotion {
             ducks[i].feel.liftSpeed = 24
             ducks[i].feel.squashSpeed += 6

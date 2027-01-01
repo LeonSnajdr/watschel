@@ -8,6 +8,7 @@ enum SpriteImages {
     static let gift = image(Sprites.gift, ["r": 0xEC5F78, "p": 0xD9A066])
     static let star = image(Sprites.star, ["y": 0xF4B92E])
     static let exclamation = image(Sprites.exclamation, ["r": 0xE5484D])
+    static let dust = image([["d"]], ["d": 0xEDE7DB])
     static let snore = image(Sprites.snore, ["z": 0x8FA3C7])
 
     /// Half points are whole pixels on Retina displays, so all sprite pixels get the same size.
@@ -31,6 +32,10 @@ enum SpriteImages {
 
     static func duck(_ kind: Kind, _ pose: Pose, wearing pieces: [Piece] = []) -> CGImage {
         image(Sprites.grid(kind, pose, wearing: pieces))
+    }
+
+    static func tipped(_ kind: Kind, _ pose: Pose, _ tipping: Tipping, wearing pieces: [Piece]) -> CGImage {
+        image(Sprites.tipped(kind, pose, tipping, wearing: pieces))
     }
 
     private struct Portrait: Hashable {

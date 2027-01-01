@@ -19,6 +19,9 @@ public enum Event: Equatable, Sendable {
     case puff(CGPoint)
     case confetti(CGPoint)
     case heart(CGPoint)
+    /// A big one with many small ones around it.
+    case bigHeart(CGPoint)
+    case dust(CGPoint)
     case snore(CGPoint)
     /// An exclamation mark.
     case startled(CGPoint)
@@ -65,7 +68,7 @@ public struct World: Sendable {
     public var isLively: Bool {
         ducks.contains { duck in
             switch duck.state {
-            case .held, .dizzy: return true
+            case .held, .dizzy, .tipped: return true
             default: return duck.touch.isPressed || duck.feel.joy > 0 || !duck.feel.isSettled
             }
         }
@@ -198,7 +201,7 @@ public struct World: Sendable {
         guard duck.feel.sleepiness <= 0.5, !duck.isTouched else { return false }
         switch duck.state {
         case .rest, .walk, .cheer, .push: return true
-        case .held, .hop, .fall, .dizzy: return false
+        case .held, .hop, .fall, .dizzy, .tipped: return false
         }
     }
 
@@ -214,7 +217,7 @@ public struct World: Sendable {
             ducks[i].body.fall(dt, platforms, maxSpeed: 170 * scale)
             if ducks[i].body.platformID != nil { set(i, .rest, .random(in: 0.5...1.5, using: &random)) }
             return
-        case .rest, .walk, .cheer, .push, .dizzy:
+        case .rest, .walk, .cheer, .push, .dizzy, .tipped:
             break
         }
 
@@ -229,6 +232,8 @@ public struct World: Sendable {
         case .dizzy:
             if ducks[i].timer <= 0 { set(i, .rest, 1) }
             return
+        case .tipped(let since):
+            return lie(i, since, dt)
         case .cheer where ducks[i].timer > 0 && !reducesMotion && !ducks[i].touch.isPressed && ducks[i].feel.joy <= 0.1:
             if ducks[i].feel.lift == 0 { ducks[i].feel.liftSpeed = 31 }
             return
@@ -262,6 +267,7 @@ public struct World: Sendable {
         switch duck.state {
         case .rest: sits = duck.feel.lift == 0 && (duck.feel.sleepiness > 0.5 || !duck.isTouched)
         case .dizzy: sits = duck.feel.lift == 0
+        case .tipped: sits = duck.feel.sleepiness > 0.5
         default: break
         }
         ducks[i].feel.tuck = min(max(duck.feel.tuck + (sits ? 8 : -8) * dt, 0), 1)
@@ -272,6 +278,8 @@ public struct World: Sendable {
             goal.squash = 0.6
         } else if case .dizzy = duck.state {
             goal.squash = 0.9
+        } else if case .tipped(let since) = duck.state {
+            setTipping(&goal, duck, since)
         } else if duck.isStroked {
             goal.squash = 0.95 - 0.12 * duck.feel.joy
         }
@@ -279,6 +287,7 @@ public struct World: Sendable {
         let z = duck.feel.sleepiness
         let nods = duck.bed.isIn && z > 0.25 && z < 0.75
         goal.lean = (duck.facesLeft ? -1 : 1) * (1.3 * z + (nods ? max(0, sin(z * 26)) * 1.5 : 0))
+        goal.lean *= 1 - min(max(duck.feel.tilt, 0), 1)
         if case .dizzy = duck.state { goal.lean = sin(duck.time * 6) * 2.4 }
         _ = ducks[i].feel.step(dt, to: goal)
     }
@@ -290,7 +299,7 @@ public struct World: Sendable {
         let side = Sprites.headOffset(duck.kind)
         let height: CGFloat = duck.kind == .mama ? 17 : 12
         return CGPoint(
-            x: duck.body.x + ((duck.facesLeft ? -side : side) + duck.feel.lean) * pixel,
+            x: duck.body.x + ((duck.facesLeft ? -side : side) * (1 - 2 * min(max(duck.feel.tilt, 0), 1)) + duck.feel.lean) * pixel,
             // Not in the face of somebody who is squashed right now.
             y: duck.body.y + (duck.feel.lift + height * max(duck.feel.squash, 1)) * pixel)
     }

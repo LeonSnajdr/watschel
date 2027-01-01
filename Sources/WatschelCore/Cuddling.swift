@@ -56,7 +56,7 @@ extension World {
     /// Mama sits still and nobody is hungry.
     var isCarrying: Bool {
         guard mood == .cuddly, bread.isEmpty, ducks[0].body.platformID != nil, ducks[0].feel.lift == 0,
-            ducks[0].feel.joy <= 0.7, case .rest = ducks[0].state
+            ducks[0].feel.joy <= 0.7, ducks[0].feel.tilt == 0, case .rest = ducks[0].state
         else { return false }
         return true
     }

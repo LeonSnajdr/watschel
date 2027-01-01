@@ -12,7 +12,20 @@ enum BurstPanel {
         burst(SpriteImages.particles(.occasion(occasion)), at: point, amount: 60, reach: 170, seconds: 2.2)
     }
 
-    private static func burst(_ images: [CGImage], at point: CGPoint, amount: Int, reach: CGFloat, seconds: Double) {
+    static func hearts(at point: CGPoint, pixel: CGFloat) {
+        burst([SpriteImages.heart], at: point, amount: 8, reach: 40 * pixel, seconds: 1.3, pixel: pixel)
+    }
+
+    /// Flies away to both sides, right above the ground.
+    static func dust(at point: CGPoint, pixel: CGFloat) {
+        burst([SpriteImages.dust], at: point, amount: 8, reach: 20 * pixel, seconds: 0.5, pixel: pixel, height: 0.15)
+    }
+
+    /// - Parameter height: how far up and down it goes, compared with the sides.
+    private static func burst(
+        _ images: [CGImage], at point: CGPoint, amount: Int, reach: CGFloat, seconds: Double, pixel: CGFloat = 3,
+        height: CGFloat = 1
+    ) {
         guard !images.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let (panel, root) = NSPanel.stage(
             CGRect(x: point.x - reach, y: point.y - reach, width: 2 * reach, height: 2 * reach), overFullScreen: true)
@@ -24,13 +37,13 @@ enum BurstPanel {
             let particle = CALayer()
             particle.contents = image
             particle.magnificationFilter = .nearest
-            particle.bounds.size = CGSize(width: image.width * 3, height: image.height * 3)
+            particle.bounds.size = CGSize(width: CGFloat(image.width) * pixel, height: CGFloat(image.height) * pixel)
             particle.opacity = 0
             root.addSublayer(particle)
 
             let side = CGFloat.random(in: -0.95...0.95) * reach
-            let top = reach * .random(in: 0.3...0.9)
-            let bottom = -reach * .random(in: 0.3...0.9)
+            let top = reach * height * .random(in: 0.3...0.9)
+            let bottom = height < 1 ? 0 : -reach * .random(in: 0.3...0.9)
             let fly = CAKeyframeAnimation(keyPath: "position")
             fly.values = [
                 CGPoint(x: reach, y: reach), CGPoint(x: reach + side * 0.5, y: reach + top),

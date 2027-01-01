@@ -342,6 +342,10 @@ final class AppModel {
     private func look(_ index: Int, _ duck: Duck) -> CGImage {
         let isInBed = duck.wearsNightcap && world.isNight && cuddlesAtNight
         let look = Look(index: index, pose: duck.pose, hat: isInBed ? .nightcap : occasion?.hat(for: duck.kind))
+        // Hardly ever the same twice.
+        if let tipping = duck.tipping {
+            return SpriteImages.tipped(duck.kind, look.pose, tipping, wearing: wearing(index, hat: look.hat))
+        }
         if let known = looks[look] { return known }
         let image = SpriteImages.duck(duck.kind, look.pose, wearing: wearing(index, hat: look.hat))
         if looks.count >= 300 { looks = [:] }
@@ -507,6 +511,10 @@ final class AppModel {
         case .puff(let place): if !isCovered(place) { BurstPanel.snow(at: place, amount: 14) }
         case .confetti(let place): if let occasion, !isCovered(place) { BurstPanel.confetti(occasion, at: place) }
         case .heart(let place): rise(SpriteImages.heart, at: place, speed: 9)
+        case .bigHeart(let place):
+            rise(SpriteImages.heart, pixel: 4.5, at: place, speed: 2.4)
+            if !isCovered(place) { BurstPanel.hearts(at: place, pixel: 1.4 * size) }
+        case .dust(let place): if !isCovered(place) { BurstPanel.dust(at: place, pixel: 2 * size) }
         case .startled(let place): rise(SpriteImages.exclamation, pixel: 2.4, at: place, speed: 3)
         case .snore(let place): if !ProcessInfo.processInfo.isLowPowerModeEnabled { rise(SpriteImages.snore, at: place, speed: 5) }
         case .quack, .chatter, .munch: play(event)
