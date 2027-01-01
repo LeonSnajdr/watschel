@@ -150,7 +150,7 @@ private struct SwatchButton<Fill: ShapeStyle>: View {
                 .frame(width: size, height: size)
                 .overlay { Circle().strokeBorder(.primary, lineWidth: isSelected ? 2 : 0).padding(-4) }
         }
-        .buttonStyle(BouncyButtonStyle(growth: 1.2))
+        .buttonStyle(SoftButtonStyle())
         .help(name)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

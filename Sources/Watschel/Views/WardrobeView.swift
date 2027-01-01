@@ -40,7 +40,7 @@ struct WardrobeView: View {
         HStack(spacing: 0) {
             card.padding(8)
             VStack(spacing: 0) {
-                toolbar.frame(height: 40).padding(.top, 14).padding(.bottom, 12)
+                toolbar.frame(height: GlassSize.height).padding(.top, 14).padding(.bottom, 12)
                 ZStack {
                     if let draft {
                         Palette(draft: binding(draft)).transition(.opacity)
@@ -122,7 +122,7 @@ struct WardrobeView: View {
                     .clipShape(.circle)
                     .background(.primary.opacity(index == duck ? 0.16 : 0), in: .circle)
                 }
-                .buttonStyle(BouncyButtonStyle(growth: 1.15))
+                .buttonStyle(SoftButtonStyle())
                 .scaleEffect(isTarget ? 1.2 : 1)
                 .animation(.bouncy(duration: 0.25), value: isTarget)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("wardrobe")) } action: { places[index] = $0 }
@@ -207,12 +207,12 @@ struct WardrobeView: View {
             ShareLink(item: SharedPiece(piece), preview: SharePreview(piece.name)) {
                 SymbolButton.label("square.and.arrow.up")
             }
-                .buttonStyle(BouncyButtonStyle())
+                .buttonStyle(SoftButtonStyle())
                 .help("Verschenken")
                 .accessibilityLabel("Verschenken")
             SymbolButton(title: "Löschen", symbol: "trash") { asks = true }
         }
-        .padding(3)
+        .padding(GlassSize.padding)
         .glass("middle", in: glass)
     }
 
@@ -255,7 +255,7 @@ struct WardrobeView: View {
                     .lineLimit(1)
             }
         }
-        .buttonStyle(BouncyButtonStyle(growth: 1.05))
+        .buttonStyle(SoftButtonStyle(shape: AnyShape(.rect(cornerRadius: 18))))
         .simultaneousGesture(
             DragGesture(minimumDistance: 6, coordinateSpace: .named("wardrobe"))
                 .updating($drag) { value, drag, _ in drag = Drag(choice: choice, place: value.location) }
@@ -305,7 +305,7 @@ struct WardrobeView: View {
                     color: color, size: 22, isSelected: !Piece.tints.contains { $0.main == color.wrappedValue })
             }
             .padding(.horizontal, 14)
-            .frame(height: 40)
+            .frame(height: GlassSize.height)
             .glass()
             .transition(.scale(scale: 0.8).combined(with: .opacity))
         }
@@ -339,7 +339,7 @@ struct WardrobeView: View {
     private func easel(_ draft: Draft) -> some View {
         Easel(
             duck: SpriteImages.duck(model.kind(draft.duck), .stand), kind: model.kind(draft.duck), draft: binding(draft))
-            .overlay(alignment: .top) { nameField(draft).padding(.top, 8) }
+            .overlay(alignment: .top) { nameField(draft).padding(.top, 6) }
     }
 
     /// At the height of the buttons, beside those of the window.
@@ -353,7 +353,7 @@ struct WardrobeView: View {
             .onSubmit { isNaming = false }
             .onExitCommand { isNaming = false }
             .padding(.horizontal, 14)
-            .frame(width: 170, height: 36)
+            .frame(width: 170, height: GlassSize.height)
             .glass()
     }
 

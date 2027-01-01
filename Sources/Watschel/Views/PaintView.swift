@@ -60,7 +60,7 @@ struct Palette: View {
             Circle().strokeBorder(.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 .frame(width: 28, height: 28)
         }
-        .buttonStyle(BouncyButtonStyle(growth: 1.2))
+        .buttonStyle(SoftButtonStyle())
         .allowsHitTesting(!isFavorite)
         .help("Farbe merken")
         .accessibilityHidden(true)

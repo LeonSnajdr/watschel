@@ -70,7 +70,6 @@ private struct RoundButton: View {
                     .foregroundStyle(hovered ? .white : .primary)
                     .frame(width: 42, height: 42)
                     .background(hovered ? AnyShapeStyle(Color.duckGreen) : AnyShapeStyle(.quaternary), in: .circle)
-                    .scaleEffect(hovered ? 1.12 : 1)
                 Text(action.title).font(.system(size: 11)).lineLimit(1)
             }
             .frame(width: 62)
@@ -78,7 +77,7 @@ private struct RoundButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .animation(.bouncy(duration: 0.3, extraBounce: 0.2), value: hovered)
+        .animation(.easeOut(duration: 0.15), value: hovered)
     }
 }
 
