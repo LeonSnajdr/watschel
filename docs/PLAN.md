@@ -62,7 +62,7 @@ Tests/WatschelCoreTests/
 1. Core + tests. Done.
 2. App layer, sounds, icon, build script, CI. Done; walking, riding, petting, dragging, feeding, menus checked with screenshots on a macOS 26 runner.
 3. Manual test on a Mac, install rehearsal on the target macOS 27.
-4. Sparkle, release workflow, DMG. Done, first release still to come.
+4. Sparkle, release workflow, DMG. Done, 1.0.0 released on 2027-01-01; update from 0.9.0 through GitHub checked on macOS 26, DMG also on 15.
 
 ## Not in 1.0
 
@@ -72,4 +72,4 @@ Pond, notes, snow lying on window edges, localisation (German only), analytics, 
 
 - Ad-hoc signed Sparkle updates on macOS 27: test first in milestone 4. Fallback: link to the release page.
 - Stage Manager, Mission Control and multi-display coordinates: check by hand on the Mac.
-- Also unverified: click-through on transparent pixels, hiding in full screen, login item with ad-hoc signing.
+- Also unverified: click-through on transparent pixels, login item with ad-hoc signing.
