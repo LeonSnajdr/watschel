@@ -39,6 +39,7 @@ struct HeaderScene: View {
     var size = 1.0
     var sleeping = false
     var hidden = false
+    var gift = false
     var height: CGFloat = 150
     /// Space below the ducks, for example for the pill bar.
     var bottom: CGFloat = 52
@@ -57,6 +58,10 @@ struct HeaderScene: View {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(0..<chicks, id: \.self) { _ in sprite(.chick, pixel: 2) }
                 sprite(.mama, pixel: 2.5)
+                if gift {
+                    Image(decorative: SpriteImages.gift, scale: 1)
+                        .interpolation(.none).resizable().frame(width: 30, height: 27)
+                }
             }
             .padding(.bottom, bottom)
             .opacity(hidden ? 0 : 1)

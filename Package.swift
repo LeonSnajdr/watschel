@@ -12,5 +12,10 @@ let package = Package(
 
 // The app needs AppKit. Everything above also builds on Linux, so the logic can be tested in Docker.
 #if os(macOS)
-package.targets.append(.executableTarget(name: "Watschel", dependencies: ["WatschelCore"]))
+package.dependencies.append(.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.2"))
+package.targets.append(
+    .executableTarget(
+        name: "Watschel",
+        dependencies: ["WatschelCore", .product(name: "Sparkle", package: "Sparkle")],
+        linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]))
 #endif

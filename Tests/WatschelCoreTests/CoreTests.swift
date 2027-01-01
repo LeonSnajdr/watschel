@@ -152,6 +152,17 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         #expect(world.tick(0.03, platforms: build([])) == [.quack(.mama)])
     }
 
+    @Test func hopsBackToEdgeUnlessTooFarBelow() {
+        let edges = build([window(1, 200, 100, 500, 400)])
+        for (y, platform) in [(350, 1), (150, -1)] as [(CGFloat, Int)] {
+            var world = family(on: edges)
+            world.hold(world.ducks[0].id, x: 400, y: y)
+            world.drop(world.ducks[0].id)
+            world.run(1.5, edges)
+            #expect(world.ducks[0].body.platformID == platform)
+        }
+    }
+
     @Test func hoverDoesNotEndNap() {
         var world = family(on: build([]))
         world.nap(world.ducks[0].id)

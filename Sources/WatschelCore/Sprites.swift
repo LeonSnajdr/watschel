@@ -69,6 +69,18 @@ public enum Sprites {
         ..h..
         """.split(separator: "\n").map(Array.init)
 
+    public static let gift: [[Character]] = """
+        ..rr..rr..
+        .r..rr..r.
+        ..rrrrrr..
+        pppprrpppp
+        pppprrpppp
+        rrrrrrrrrr
+        pppprrpppp
+        pppprrpppp
+        pppprrpppp
+        """.split(separator: "\n").map(Array.init)
+
     public static let snore: [[Character]] = """
         zzzz
         ..z.

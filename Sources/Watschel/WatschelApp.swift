@@ -13,7 +13,7 @@ struct WatschelApp: App {
         .menuBarExtraStyle(.window)
 
         Window("Einstellungen", id: "settings") {
-            SettingsView().environment(delegate.model)
+            SettingsView().environment(delegate.model).environment(delegate.updater)
         }
         .cardWindow()
         .defaultLaunchBehavior(.suppressed)
@@ -37,9 +37,11 @@ extension Scene {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
+    let updater = Updater()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.start()
+        updater.start()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

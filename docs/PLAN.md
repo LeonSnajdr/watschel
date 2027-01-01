@@ -14,7 +14,7 @@ Native macOS desktop pet: a pixel duck family that lives on window edges. A gift
 SwiftPM package, no `.xcodeproj` (Xcode opens `Package.swift` directly). `build.sh` assembles and ad-hoc signs `Watschel.app`.
 
 ```
-Package.swift            app target only declared on macOS
+Package.swift            app target and Sparkle only declared on macOS
 build.sh
 Resources/               Info.plist, sounds, icon
 Sources/WatschelCore/    pure Swift, no AppKit, unit tested
@@ -29,6 +29,7 @@ Sources/Watschel/
   SpritePanel.swift      small transparent NSPanel per duck/bread, mouse and right-click
   SpriteImages.swift     pixel grids -> CGImage
   Sounds.swift
+  Updater.swift          Sparkle with our own window
   Views/                 Header scene, PillBar, MainMenu, Settings, Welcome
 Tests/WatschelCoreTests/
 ```
@@ -43,7 +44,7 @@ Tests/WatschelCoreTests/
 6. **Bread** falls to a platform, ducks on that platform run to it, the first one eats it. It lands near mama, at most 6 pieces, and wakes sleeping ducks. Uneaten after 30 s: it disappears.
 7. **One timer.** Fixed 30 Hz. The window list is read 10 times a second, on every tick only while a window moves.
 8. **Full screen:** panels join all spaces, without `.fullScreenAuxiliary` unless the user turns hiding off.
-9. **Updates:** Sparkle 2, EdDSA signed, GitHub Releases + appcast. Added once the app runs on a Mac; the Updates tab comes with it.
+9. **Updates:** Sparkle 2, EdDSA signed, GitHub Releases + appcast. Own window instead of Sparkle's. A `v*` tag builds and publishes the release.
 10. **Night sleep** only acts at 22:00 and 7:00, so the sleep button can override it.
 
 ## Milestones
@@ -51,7 +52,7 @@ Tests/WatschelCoreTests/
 1. Core + tests. Done.
 2. App layer, sounds, icon, build script, CI. Done; walking, riding, petting, dragging, feeding, menus checked with screenshots on a macOS 26 runner.
 3. Manual test on a Mac, install rehearsal on the target macOS 27.
-4. Sparkle, release workflow, DMG.
+4. Sparkle, release workflow, DMG. Done, first release still to come.
 
 ## Not in 1.0
 

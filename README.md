@@ -2,7 +2,7 @@
 
 Eine kleine Pixel-Entenfamilie, die auf deinen Mac-Fenstern wohnt. Sie watschelt, schläft, frisst Brot und lässt sich streicheln.
 
-macOS 15 oder neuer, Mac mit Apple-Chip. Braucht keine Berechtigungen und sendet nichts ins Internet.
+macOS 15 oder neuer, Mac mit Apple-Chip. Braucht keine Berechtigungen. Geht nur ins Internet, um einmal am Tag bei GitHub nach Updates zu sehen (abschaltbar).
 
 ## Bauen
 
@@ -14,4 +14,8 @@ Die Logik lässt sich auch ohne Mac testen: `./test.sh` (braucht Docker).
 
 ## Installieren
 
-`Watschel.app` in den Programme-Ordner ziehen und öffnen. Die App ist nicht bei Apple registriert, deshalb beim ersten Mal: Warnung schließen, dann Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+`Watschel.dmg` vom [neuesten Release](https://github.com/LeonSnajdr/watschel/releases/latest) laden, Watschel in den Programme-Ordner ziehen und dort öffnen. Die App ist nicht bei Apple registriert, deshalb beim ersten Mal: Warnung schließen, dann Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“. Updates kommen danach in der App.
+
+## Neue Version veröffentlichen
+
+Text in `release-notes.txt` anpassen, committen, dann `git tag v1.1.0 && git push origin v1.1.0`. Der Rest passiert auf GitHub. Der private Update-Schlüssel liegt als Secret `SPARKLE_PRIVATE_KEY` im Repo.

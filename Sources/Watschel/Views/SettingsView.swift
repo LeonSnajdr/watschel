@@ -6,21 +6,25 @@ struct SettingsView: View {
         case general = "Allgemein"
         case ducks = "Enten"
         case sounds = "Töne"
+        case updates = "Updates"
 
         var symbol: String {
             switch self {
             case .general: "slider.horizontal.3"
             case .ducks: "bird"
             case .sounds: "speaker.wave.2"
+            case .updates: "arrow.triangle.2.circlepath"
             }
         }
     }
 
     @Environment(AppModel.self) private var model
+    @Environment(Updater.self) private var updater
     @State private var tab = Tab.ducks
 
     var body: some View {
         @Bindable var model = model
+        @Bindable var updater = updater
         VStack(spacing: 0) {
             HeaderScene(chicks: model.chicks, size: model.size, sleeping: model.sleeping, hidden: model.hidden, height: 184)
             PillBar {
@@ -70,6 +74,13 @@ struct SettingsView: View {
                     ToggleRow(
                         title: "Nur beim Anklicken", detail: "Sonst quaken sie ab und zu von selbst",
                         isOn: $model.onlyQuackOnClick)
+                case .updates:
+                    Row(title: "Watschel \(updater.version)", detail: updater.status) {
+                        Button("Jetzt suchen") { updater.check() }.buttonBorderShape(.capsule)
+                    }
+                    ToggleRow(title: "Automatisch suchen", detail: "Einmal am Tag", isOn: $updater.checksAutomatically)
+                    ToggleRow(title: "Automatisch installieren", isOn: $updater.installsAutomatically)
+                        .disabled(!updater.checksAutomatically)
                 }
             }
             .padding(.horizontal, 18)

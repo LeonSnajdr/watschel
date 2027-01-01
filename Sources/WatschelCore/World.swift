@@ -124,6 +124,12 @@ public struct World: Sendable {
     public mutating func drop(_ id: Int) {
         guard let i = index(id), case .held = ducks[i].state else { return }
         ducks[i].state = .fall
+        // Let go in front of a window: back up to its edge, if that is not too far.
+        let body = ducks[i].body
+        let edge = platforms
+            .filter { $0.id > 0 && $0.contains(body.x) && $0.y > body.y && $0.y - body.y < 250 }
+            .min { $0.y < $1.y }
+        if let edge { hop(i, to: edge, x: body.x) }
     }
 
     /// Drops bread around one duck, by default mama.
