@@ -60,14 +60,6 @@ import Testing
         #expect(edges([screen, tiny]).count == 1)
     }
 
-    @Test func renaming() {
-        let piece = Piece(name: "Selbst gemalt", slot: .head)
-        #expect(piece.renamed("  Blauer Hut ").name == "Blauer Hut")
-        #expect(piece.renamed("Blauer Hut").id == piece.id)
-        #expect(piece.renamed(" ") == piece)
-        #expect(piece.renamed(String(repeating: "x", count: 99)).name.count == 30)
-    }
-
     @Test func namesInFilesAreShort() throws {
         let name = "a" + String(repeating: "\u{301}", count: 40_000)
         let json = #"{"id":"a","name":"\#(name)","slot":"head","cells":\#(Piece.builtIn[0].cells)}"#

@@ -6,7 +6,9 @@ struct Draft: Codable {
     let duck: Int
     let slot: Piece.Slot
     let id: String?
-    let name: String?
+    /// As typed.
+    var name: String { didSet { name = Piece.shortened(name) } }
+    private let originalName: String
     private let original: [Int]
     var cells: [Int]
     private(set) var history: [[Int]] = []
@@ -15,14 +17,15 @@ struct Draft: Codable {
     var color = 0xD8434E
     var erases = false
 
-    private enum CodingKeys: CodingKey { case duck, slot, id, name, original, cells, color }
+    private enum CodingKeys: CodingKey { case duck, slot, id, name, originalName, original, cells, color }
 
     /// - Parameter piece: nil for a new one.
     init(_ piece: Piece? = nil, duck: Int, slot: Piece.Slot) {
         self.duck = duck
         self.slot = slot
         id = piece?.id
-        name = piece?.name
+        name = piece?.name ?? ""
+        originalName = name
         original = piece?.cells ?? Piece.empty
         cells = original
     }
@@ -30,7 +33,9 @@ struct Draft: Codable {
     /// For drafts that come from the disk.
     var isValid: Bool { cells.count == Piece.empty.count && (0...AppModel.maxChicks).contains(duck) }
     var isEmpty: Bool { cells == Piece.empty }
-    var isChanged: Bool { cells != original }
+    var isChanged: Bool { cells != original || name != originalName }
+    /// Every piece needs a name.
+    var hasName: Bool { !name.allSatisfy(\.isWhitespace) }
 
     /// Call it after a change, with the cells before.
     mutating func remember(_ before: [Int]) {

@@ -25,16 +25,10 @@ public struct Piece: Codable, Hashable, Identifiable, Sendable {
         self.cells = cells
     }
 
-    /// The same piece with another name, unless there is nothing but spaces.
-    public func renamed(_ name: String) -> Piece {
-        let name = Self.shortened(name.trimmingCharacters(in: .whitespacesAndNewlines))
-        return name.isEmpty ? self : Piece(id: id, name: name, slot: slot, cells: cells)
-    }
-
     public static let empty = [Int](repeating: clear, count: columns.count * rows.count)
 
     /// Names have to fit below a tile.
-    static func shortened(_ name: String) -> String { String(name.unicodeScalars.prefix(30)) }
+    public static func shortened(_ name: String) -> String { String(name.unicodeScalars.prefix(30)) }
 
     public static func index(column: Int, row: Int) -> Int? {
         guard columns.contains(column), rows.contains(row) else { return nil }

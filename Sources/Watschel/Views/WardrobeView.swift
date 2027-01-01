@@ -19,9 +19,9 @@ struct WardrobeView: View {
     @GestureState private var drag: Drag?
     /// Where the ducks are, to drop clothes on them.
     @State private var places: [Int: CGRect] = [:]
-    /// The painted piece that gets a name right now.
-    @State private var naming: String?
-    @State private var typedName = ""
+    /// Somebody wanted to finish without a name.
+    @State private var missesName = false
+    /// The keyboard belongs to the name field.
     @FocusState private var isNaming: Bool
     @Namespace private var glass
 
@@ -65,11 +65,16 @@ struct WardrobeView: View {
             try? await Task.sleep(for: .seconds(1.4))
             if !Task.isCancelled { happy = false }
         }
-        .onChange(of: draft == nil) { asks = false }
-        .onChange(of: draft?.cells) { asks = false }
-        // Clicks elsewhere do not take the keyboard away from a text field.
-        .onChange(of: chosen?.id) { if chosen?.id != naming { endNaming() } }
-        .onChange(of: isNaming) { if !isNaming { endNaming() } }
+        .onChange(of: draft == nil) {
+            asks = false
+            missesName = false
+        }
+        .onChange(of: draft?.cells) {
+            asks = false
+            // Painting does not take the keyboard away from the field by itself.
+            isNaming = false
+        }
+        .onChange(of: draft?.name) { missesName = false }
         .onChange(of: model.wardrobeRequests) {
             // Anything already painted stays.
             if draft?.isChanged == false { model.draft = nil }
@@ -154,10 +159,10 @@ struct WardrobeView: View {
                     HStack(spacing: 2) {
                         SymbolButton(title: "Rückgängig", symbol: "arrow.uturn.backward") { model.draft?.undo() }
                             .disabled(draft.history.isEmpty)
-                            .keyboardShortcut("z")
+                            .keyboardShortcut(isNaming ? nil : KeyboardShortcut("z"))
                         SymbolButton(title: "Wiederherstellen", symbol: "arrow.uturn.forward") { model.draft?.redo() }
                             .disabled(draft.future.isEmpty)
-                            .keyboardShortcut("z", modifiers: [.command, .shift])
+                            .keyboardShortcut(isNaming ? nil : KeyboardShortcut("z", modifiers: [.command, .shift]))
                     }
                     .padding(GlassSize.padding)
                     .glass("undo", in: glass)
@@ -170,14 +175,14 @@ struct WardrobeView: View {
                                 if draft.isChanged { asks = true } else { model.draft = nil }
                             }
                         }
-                        .keyboardShortcut(.cancelAction)
+                        .keyboardShortcut(isNaming ? nil : .cancelAction)
                     }
                     GlassButton(title: "Fertig", symbol: "checkmark", id: "main", namespace: glass, tint: .duckGreen) {
                         finish(draft)
                     }
                     .disabled(draft.isEmpty)
-                    // Return answers no question.
-                    .keyboardShortcut(asks ? nil : .defaultAction)
+                    // Return answers no question, and in the name field it only ends typing.
+                    .keyboardShortcut(asks || isNaming ? nil : .defaultAction)
                 } else {
                     GlassPicker(
                         selection: Binding(get: { model.slot }, set: { model.slot = $0 }),
@@ -189,7 +194,6 @@ struct WardrobeView: View {
                         if asks { confirmation("Löschen") { model.delete(chosen.id) } } else { ownPieceButtons(chosen) }
                     }
                     GlassButton(title: "Neu", symbol: "plus", id: "main", namespace: glass, tint: .duckGreen, labelled: true) {
-                        endNaming()
                         withAnimation(Self.spring) { model.draft = Draft(duck: duck, slot: slot) }
                     }
                 }
@@ -210,7 +214,6 @@ struct WardrobeView: View {
     private func ownPieceButtons(_ piece: Piece) -> some View {
         HStack(spacing: 2) {
             SymbolButton(title: "Bearbeiten", symbol: "paintbrush.pointed") {
-                endNaming()
                 withAnimation(Self.spring) { model.draft = Draft(piece, duck: duck, slot: slot) }
             }
             ShareLink(item: SharedPiece(piece), preview: SharePreview(piece.name)) {
@@ -228,12 +231,6 @@ struct WardrobeView: View {
     // MARK: Gallery
 
     private var gallery: some View {
-        ScrollViewReader { scroller in
-            tiles.onChange(of: naming, initial: true) { if let naming { scroller.scrollTo(naming) } }
-        }
-    }
-
-    private var tiles: some View {
         ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(86), spacing: 9), count: 4), spacing: 10) {
                 tile(.season, "Jahreszeit")
@@ -254,69 +251,21 @@ struct WardrobeView: View {
     }
 
     private func tile(_ choice: Outfit.Choice, _ title: String) -> some View {
-        VStack(spacing: 4) {
-            picture(choice, title)
-            if case .piece(let id, _) = choice, model.isPainted(id) {
-                ownTitle(id, title, isSelected: choice == self.choice)
-            } else {
-                label(title, isSelected: choice == self.choice).accessibilityHidden(true)
-            }
-        }
-    }
-
-    private func label(_ title: String, isSelected: Bool) -> some View {
-        Text(title)
-            .font(.system(size: 11.5))
-            .foregroundStyle(isSelected ? .primary : .secondary)
-            .lineLimit(1)
-            .frame(width: 86, height: 16)
-    }
-
-    /// A click on the name changes it, like in the Finder.
-    @ViewBuilder
-    private func ownTitle(_ id: String, _ title: String, isSelected: Bool) -> some View {
-        if naming == id {
-            TextField("Name", text: $typedName)
-                .textFieldStyle(.plain)
-                .font(.system(size: 11.5))
-                .multilineTextAlignment(.center)
-                .focused($isNaming)
-                .onSubmit { endNaming() }
-                .onExitCommand { naming = nil }
-                .padding(.horizontal, 3)
-                .frame(width: 86, height: 16)
-                .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 4))
-                .overlay { RoundedRectangle(cornerRadius: 4).stroke(Color.duckGreen, lineWidth: 1.5) }
-                .onAppear { isNaming = true }
-        } else {
-            Button { startNaming(id, title) } label: { label(title, isSelected: isSelected) }
-                .buttonStyle(SoftButtonStyle(shape: AnyShape(.rect(cornerRadius: 4))))
-                .help("Umbenennen")
-                .accessibilityLabel("\(title) umbenennen")
-        }
-    }
-
-    private func startNaming(_ id: String, _ name: String) {
-        endNaming()
-        typedName = name
-        naming = id
-    }
-
-    private func endNaming() {
-        if let naming { model.rename(naming, typedName) }
-        naming = nil
-    }
-
-    private func picture(_ choice: Outfit.Choice, _ title: String) -> some View {
         let selected = choice == self.choice
         return Button { wear(choice, duck) } label: {
-            portrait(choice)
-                .frame(width: 86, height: 86)
-                .background(.quaternary.opacity(0.6))
-                .clipShape(.rect(cornerRadius: 18))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18).strokeBorder(Color.duckGreen, lineWidth: selected ? 3 : 0)
-                }
+            VStack(spacing: 4) {
+                portrait(choice)
+                    .frame(width: 86, height: 86)
+                    .background(.quaternary.opacity(0.6))
+                    .clipShape(.rect(cornerRadius: 18))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18).strokeBorder(Color.duckGreen, lineWidth: selected ? 3 : 0)
+                    }
+                Text(title)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
         }
         .buttonStyle(SoftButtonStyle(shape: AnyShape(.rect(cornerRadius: 18))))
         .simultaneousGesture(
@@ -402,6 +351,30 @@ struct WardrobeView: View {
     private func easel(_ draft: Draft) -> some View {
         Easel(
             duck: SpriteImages.duck(model.kind(draft.duck), .stand), kind: model.kind(draft.duck), draft: binding(draft))
+            .overlay(alignment: .bottom) { nameField(draft).padding(.bottom, 12) }
+    }
+
+    /// Takes the place of the family.
+    private func nameField(_ draft: Draft) -> some View {
+        TextField("Name", text: binding(draft).name, prompt: Text(missesName ? "Wie heißt dein Teil?" : "Name"))
+            .textFieldStyle(.plain)
+            .font(.system(size: 14, weight: .semibold))
+            .multilineTextAlignment(.center)
+            .focused($isNaming)
+            .onSubmit { isNaming = false }
+            .onExitCommand { isNaming = false }
+            .padding(.horizontal, 16)
+            .frame(width: 184, height: GlassSize.height)
+            .contentShape(.capsule)
+            .onTapGesture { isNaming = true }
+            .glass()
+            .overlay {
+                Capsule().strokeBorder(missesName ? Color(rgb: 0xD93848) : .duckGreen, lineWidth: 2)
+                    .opacity(missesName || isNaming ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
+            .animation(.easeOut(duration: 0.15), value: missesName)
+            .animation(.easeOut(duration: 0.15), value: isNaming)
     }
 
     /// Keeps showing the last state while the painting fades out.
@@ -410,8 +383,13 @@ struct WardrobeView: View {
     }
 
     private func finish(_ draft: Draft) {
+        guard draft.hasName else {
+            missesName = true
+            isNaming = true
+            return
+        }
         let piece = Piece(
-            id: draft.id ?? UUID().uuidString, name: draft.name ?? "Selbst gemalt", slot: draft.slot, cells: draft.cells)
+            id: draft.id ?? UUID().uuidString, name: draft.name.trimmingCharacters(in: .whitespaces), slot: draft.slot, cells: draft.cells)
         // Other windows may have asked for another duck or removed this one meanwhile.
         let duck = min(draft.duck, model.chicks)
         model.dressed = duck
@@ -421,6 +399,5 @@ struct WardrobeView: View {
             model.draft = nil
         }
         wear(.piece(piece.id), duck)
-        if draft.id == nil { startNaming(piece.id, piece.name) }
     }
 }
