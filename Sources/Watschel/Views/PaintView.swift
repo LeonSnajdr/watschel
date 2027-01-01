@@ -134,7 +134,7 @@ struct Easel: View {
         for i in stroke { draft.cells[i] = draft.erases ? Piece.clear : draft.color }
         guard draft.cells != before else { return }
         // One undo step per stroke, and only if it changes something.
-        if !strokeIsSaved { draft.history.append(before) }
+        if !strokeIsSaved { draft.remember(before) }
         strokeIsSaved = true
         self.draft = draft
     }

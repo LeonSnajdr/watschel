@@ -1,4 +1,3 @@
-import Foundation
 import WatschelCore
 
 /// A piece while it is painted. Everything but the undo steps survives quitting the app.
@@ -7,16 +6,16 @@ struct Draft: Codable {
     let duck: Int
     let slot: Piece.Slot
     let id: String?
-    /// As typed, nil or empty for a piece without a name.
-    var name: String? { didSet { name = name.map(Piece.shortened) } }
-    private let originalName: String?
+    let name: String?
     private let original: [Int]
     var cells: [Int]
-    var history: [[Int]] = []
+    private(set) var history: [[Int]] = []
+    /// What was undone, the next one last.
+    private(set) var future: [[Int]] = []
     var color = 0xD8434E
     var erases = false
 
-    private enum CodingKeys: CodingKey { case duck, slot, id, name, originalName, original, cells, color }
+    private enum CodingKeys: CodingKey { case duck, slot, id, name, original, cells, color }
 
     /// - Parameter piece: nil for a new one.
     init(_ piece: Piece? = nil, duck: Int, slot: Piece.Slot) {
@@ -24,7 +23,6 @@ struct Draft: Codable {
         self.slot = slot
         id = piece?.id
         name = piece?.name
-        originalName = piece?.name
         original = piece?.cells ?? Piece.empty
         cells = original
     }
@@ -32,14 +30,23 @@ struct Draft: Codable {
     /// For drafts that come from the disk.
     var isValid: Bool { cells.count == Piece.empty.count && (0...AppModel.maxChicks).contains(duck) }
     var isEmpty: Bool { cells == Piece.empty }
-    var isChanged: Bool { cells != original || finalName != (originalName ?? Self.unnamed) }
-    var finalName: String {
-        let name = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? Self.unnamed : name
+    var isChanged: Bool { cells != original }
+
+    /// Call it after a change, with the cells before.
+    mutating func remember(_ before: [Int]) {
+        history.append(before)
+        future = []
     }
-    private static let unnamed = "Selbst gemalt"
 
     mutating func undo() {
-        if let last = history.popLast() { cells = last }
+        guard let last = history.popLast() else { return }
+        future.append(cells)
+        cells = last
+    }
+
+    mutating func redo() {
+        guard let next = future.popLast() else { return }
+        history.append(cells)
+        cells = next
     }
 }

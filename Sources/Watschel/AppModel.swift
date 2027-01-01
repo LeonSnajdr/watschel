@@ -288,6 +288,11 @@ final class AppModel {
         }
     }
 
+    func rename(_ id: String, _ name: String) {
+        guard let i = painted.firstIndex(where: { $0.id == id }) else { return }
+        painted[i] = painted[i].renamed(name)
+    }
+
     /// Adds a piece from a file under a new id, so that it never replaces one of ours.
     func receive(_ piece: Piece) {
         slot = piece.slot

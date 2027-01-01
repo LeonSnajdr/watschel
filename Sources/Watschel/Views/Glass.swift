@@ -44,27 +44,42 @@ extension View {
 
 /// Gets a little darker (or lighter in dark mode) under the mouse and gives way when pressed.
 struct SoftButtonStyle: ButtonStyle {
-    var shape = AnyShape(.capsule)
+    /// Nil if the label shows by itself where the mouse is.
+    var shape: AnyShape? = AnyShape(.capsule)
 
     func makeBody(configuration: Configuration) -> some View { Soft(configuration: configuration, shape: shape) }
 
     private struct Soft: View {
         let configuration: Configuration
-        let shape: AnyShape
-        @State private var hovered = false
+        let shape: AnyShape?
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
-                .overlay { shape.fill(.primary.opacity(hovered && isEnabled ? 0.08 : 0)).allowsHitTesting(false) }
+                .highlightsHover(in: shape)
                 .contentShape(.rect)
                 .opacity(isEnabled ? 1 : 0.35)
                 .scaleEffect(configuration.isPressed ? 0.94 : 1)
-                .onHover { hovered = $0 }
-                .animation(.easeOut(duration: 0.15), value: hovered)
                 .animation(.bouncy(duration: 0.2), value: configuration.isPressed)
         }
     }
+}
+
+private struct HoverHighlight: ViewModifier {
+    let shape: AnyShape?
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { shape?.fill(.primary.opacity(hovered && isEnabled ? 0.1 : 0)).allowsHitTesting(false) }
+            .onHover { hovered = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovered)
+    }
+}
+
+extension View {
+    fileprivate func highlightsHover(in shape: AnyShape?) -> some View { modifier(HoverHighlight(shape: shape)) }
 }
 
 /// Round glass button with a symbol.
@@ -92,9 +107,12 @@ struct GlassButton: View {
             .padding(.horizontal, labelled ? 14 : 0)
             .frame(minWidth: GlassSize.height)
             .frame(height: GlassSize.height)
+            .contentShape(.capsule)
+            // Glass in a group covers everything drawn outside of it.
+            .highlightsHover(in: AnyShape(.capsule))
             .glass(id, in: namespace, tint: isEnabled ? tint : tint?.opacity(0.5))
         }
-        .buttonStyle(SoftButtonStyle())
+        .buttonStyle(SoftButtonStyle(shape: nil))
         .help(title)
         .accessibilityLabel(title)
     }
