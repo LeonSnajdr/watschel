@@ -49,6 +49,12 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         #expect(build([window(1, 0, 70, 1440, 800), window(2, 100, 100, 500, 300)]).count == 1)
     }
 
+    /// Used to double the work with every window.
+    @Test func manyOverlappingWindows() {
+        let windows = (0..<40).map { window($0, CGFloat($0) * 5, 100 + CGFloat($0), 600, 300) }
+        #expect(build(windows).contains { $0.id == 0 })
+    }
+
     @Test func windowAcrossTwoScreens() {
         let second = CGRect(x: 1440, y: 0, width: 1000, height: 900)
         let edges = build([window(1, 1200, 200, 600, 300)], screens: [screen, second])
@@ -130,12 +136,46 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
         #expect(world.run(20, edges).contains(.munch))
     }
 
-    @Test func pettingMakesHappyOnce() {
+    @Test func everyClickQuacksButHoverDoesNot() {
         var world = family(on: build([]))
-        world.pet(world.ducks[0].id)
-        world.pet(world.ducks[0].id)
+        world.pet(world.ducks[0].id, quietly: true)
         #expect(world.ducks[0].pose == .happy)
+        #expect(world.tick(0.03, platforms: build([])) == [])
+        world.pet(world.ducks[0].id)
         #expect(world.tick(0.03, platforms: build([])) == [.quack(.mama)])
+    }
+
+    @Test func hoverDoesNotEndNap() {
+        var world = family(on: build([]))
+        world.nap(world.ducks[0].id)
+        world.pet(world.ducks[0].id, quietly: true)
+        #expect(world.ducks[0].pose == .sleep)
+    }
+
+    @Test func nappingMamaWakesForBread() {
+        var world = family(on: build([]))
+        world.nap(world.ducks[0].id)
+        world.feed()
+        #expect(world.run(15, build([])).contains(.munch))
+    }
+
+    @Test func breadFallsFast() {
+        var world = family(on: build([]))
+        world.feed()
+        world.run(0.7, build([]))
+        #expect(world.bread.allSatisfy { $0.body.y == 70 })
+    }
+
+    @Test(arguments: [0, 1440] as [CGFloat], [false, true]) func chicksDoNotStackAtTheEdge(x: CGFloat, sleeping: Bool) {
+        var world = World(seed: 1)
+        world.setChicks(5)
+        world.setStays(world.ducks[0].id, true)
+        world.hold(world.ducks[0].id, x: x, y: 100)
+        world.drop(world.ducks[0].id)
+        world.sleeping = sleeping
+        world.run(30, build([]))
+        let places = world.ducks.map(\.body.x).sorted()
+        #expect(zip(places, places.dropFirst()).allSatisfy { $1 - $0 > 10 })
     }
 
     @Test func stayingDuckDoesNotMove() {

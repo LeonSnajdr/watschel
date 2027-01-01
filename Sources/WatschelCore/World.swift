@@ -76,14 +76,16 @@ public struct World: Sendable {
         }
     }
 
-    /// - Parameter quietly: no quack, for when the mouse just passes by.
+    /// - Parameter quietly: no quack and no waking up, for when the mouse just passes by.
     public mutating func pet(_ id: Int, quietly: Bool = false) {
         guard let i = index(id) else { return }
         switch ducks[i].state {
-        case .rest, .sleep, .walk:
+        case .sleep where quietly:
+            break
+        case .rest, .sleep, .walk, .happy:
             set(i, .happy, 1.5)
             if !quietly { events.append(.quack(ducks[i].kind)) }
-        case .happy, .fall, .held, .hop:
+        case .fall, .held, .hop:
             break
         }
     }
@@ -116,7 +118,7 @@ public struct World: Sendable {
     /// Drops bread around one duck, by default mama.
     public mutating func feed(_ id: Int? = nil, pieces: Int = 3) {
         guard let duck = id.flatMap(index).map({ ducks[$0] }) ?? ducks.first else { return }
-        sleeping = false
+        wakeUp()
         let platform = platforms.first { $0.id == duck.body.platformID && $0.contains(duck.body.x) }
         for _ in 0..<pieces where bread.count < Self.maxBread {
             var x = duck.body.x + .random(in: -120...120, using: &random) * scale
@@ -127,7 +129,7 @@ public struct World: Sendable {
 
     /// Mama hops to the middle of a screen floor and the chicks follow.
     public mutating func call(toFloor id: Int) {
-        sleeping = false
+        wakeUp()
         guard !ducks.isEmpty, let floor = platforms.first(where: { $0.id == id }) else { return }
         for i in ducks.indices { ducks[i].stays = false }
         if case .held = ducks[0].state { return }
@@ -240,14 +242,22 @@ public struct World: Sendable {
     private mutating func followMama(_ i: Int, _ platform: Platform) -> Bool {
         let mama = ducks[0]
         guard !ducks[i].stays, let mamaPlatform = mama.body.platformID else { return false }
-        let gap = (sleeping ? 30 : 38) * scale
-        let side: CGFloat = mama.facesLeft ? 1 : -1
-        let place = mama.body.x + side * (gap * CGFloat(i) + 8 * scale)
+        guard let target = platforms.first(where: { $0.id == mamaPlatform && $0.contains(mama.body.x) })
+        else { return false }
 
-        if mamaPlatform != platform.id || !platform.contains(mama.body.x) {
-            guard ducks[i].timer <= 0,
-                let target = platforms.first(where: { $0.id == mamaPlatform && $0.contains(mama.body.x) })
-            else { return false }
+        // Behind mama, or in front of her if there is no room. Closer together on short edges.
+        let count = CGFloat(ducks.count - 1)
+        let left = mama.body.x - target.minX
+        let right = target.maxX - mama.body.x
+        var gap = (sleeping ? 30 : 38) * scale
+        let needed = gap * count + 8 * scale
+        let behind = mama.facesLeft ? right : left
+        let onRight = behind >= needed ? mama.facesLeft : right > left
+        gap = min(gap, (onRight ? right : left) / count)
+        let place = mama.body.x + (onRight ? 1 : -1) * (gap * CGFloat(i) + 8 * scale)
+
+        if target != platform {
+            guard ducks[i].timer <= 0 else { return false }
             hop(i, to: target, x: place)
             return true
         }
@@ -291,6 +301,13 @@ public struct World: Sendable {
     }
 
     // MARK: Helpers
+
+    private mutating func wakeUp() {
+        sleeping = false
+        for i in ducks.indices {
+            if case .sleep = ducks[i].state { set(i, .rest, 0) }
+        }
+    }
 
     private mutating func set(_ i: Int, _ state: Duck.State, _ timer: CGFloat) {
         ducks[i].state = state

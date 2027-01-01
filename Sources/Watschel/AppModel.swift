@@ -12,7 +12,7 @@ final class AppModel {
     var chicks: Int {
         didSet {
             defaults.set(chicks, forKey: "chicks")
-            world.setChicks(chicks)
+            if welcomed { world.setChicks(chicks) }
         }
     }
     var size: Double {
@@ -24,12 +24,7 @@ final class AppModel {
     var quacks: Bool { didSet { defaults.set(quacks, forKey: "quacks") } }
     var volume: Double { didSet { defaults.set(volume, forKey: "volume") } }
     var onlyQuackOnClick: Bool { didSet { defaults.set(onlyQuackOnClick, forKey: "onlyQuackOnClick") } }
-    var sleepAtNight: Bool {
-        didSet {
-            defaults.set(sleepAtNight, forKey: "sleepAtNight")
-            wasNight = nil
-        }
-    }
+    var sleepAtNight: Bool { didSet { defaults.set(sleepAtNight, forKey: "sleepAtNight") } }
     var hideInFullScreen: Bool {
         didSet {
             defaults.set(hideInFullScreen, forKey: "hideInFullScreen")
@@ -38,7 +33,7 @@ final class AppModel {
     }
     var hidden = false { didSet { hidden ? stop() : start() } }
     private(set) var welcomed: Bool
-    private(set) var startsAtLogin = SMAppService.mainApp.status == .enabled
+    private(set) var loginStatus = SMAppService.mainApp.status
     /// Mirrors the world, which wakes up by itself when there is bread.
     private(set) var sleeping = false
 
@@ -53,7 +48,7 @@ final class AppModel {
     @ObservationIgnored private var windows: [WindowInfo] = []
     @ObservationIgnored private var lastWindowRead: TimeInterval = 0
     @ObservationIgnored private var lastWindowChange: TimeInterval = 0
-    @ObservationIgnored private var wasNight: Bool?
+    @ObservationIgnored private var wasNight = false
 
     init() {
         defaults.register(defaults: [
@@ -103,8 +98,11 @@ final class AppModel {
         } catch {
             NSLog("Login item: \(error)")
         }
-        startsAtLogin = SMAppService.mainApp.status == .enabled
+        refreshLoginStatus()
     }
+
+    /// It can also be changed in System Settings.
+    func refreshLoginStatus() { loginStatus = SMAppService.mainApp.status }
 
     // MARK: Loop
 
@@ -166,7 +164,7 @@ final class AppModel {
     private func updateNight() {
         let hour = Calendar.current.component(.hour, from: .now)
         let isNight = sleepAtNight && (hour >= 22 || hour < 7)
-        if isNight != (wasNight ?? false) { world.sleeping = isNight }
+        if isNight != wasNight { world.sleeping = isNight }
         wasNight = isNight
     }
 

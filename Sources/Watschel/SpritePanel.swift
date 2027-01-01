@@ -4,6 +4,7 @@ import AppKit
 final class SpritePanel: NSPanel {
     private let sprite = CALayer()
     private let effect = CALayer()
+    private var shown: (image: CGImage, pixel: CGFloat, mirrored: Bool, effect: CGImage?)?
 
     /// Without a duck the mouse goes straight through.
     init(duck: Int? = nil, model: AppModel? = nil) {
@@ -39,6 +40,20 @@ final class SpritePanel: NSPanel {
         let size = CGSize(width: CGFloat(image.width) * pixel, height: CGFloat(image.height) * pixel)
         let effectSize = effectImage.map { CGSize(width: CGFloat($0.width) * 2, height: CGFloat($0.height) * 2) } ?? .zero
 
+        if let shown, shown.image === image, shown.pixel == pixel, shown.mirrored == mirrored, shown.effect === effectImage {
+            // Same picture, at most the place changed.
+        } else {
+            shown = (image, pixel, mirrored, effectImage)
+            draw(image, size: size, mirrored: mirrored, effect: effectImage, effectSize: effectSize)
+        }
+
+        let height = size.height + (effectImage == nil ? 0 : effectSize.height + 2)
+        let frame = CGRect(x: (feet.x - size.width / 2).rounded(), y: feet.y.rounded(), width: size.width, height: height)
+        if frame != self.frame { setFrame(frame, display: true) }
+        if !isVisible { orderFrontRegardless() }
+    }
+
+    private func draw(_ image: CGImage, size: CGSize, mirrored: Bool, effect effectImage: CGImage?, effectSize: CGSize) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         sprite.contents = image
@@ -50,11 +65,6 @@ final class SpritePanel: NSPanel {
             x: mirrored ? 0 : size.width - effectSize.width, y: size.height + 2,
             width: effectSize.width, height: effectSize.height)
         CATransaction.commit()
-
-        let height = size.height + (effectImage == nil ? 0 : effectSize.height + 2)
-        let frame = CGRect(x: (feet.x - size.width / 2).rounded(), y: feet.y.rounded(), width: size.width, height: height)
-        if frame != self.frame { setFrame(frame, display: true) }
-        if !isVisible { orderFrontRegardless() }
     }
 }
 

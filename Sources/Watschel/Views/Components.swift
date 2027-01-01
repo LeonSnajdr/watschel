@@ -11,6 +11,7 @@ struct HeaderScene: View {
     var chicks: Int
     var size = 1.0
     var sleeping = false
+    var hidden = false
     var height: CGFloat = 150
     /// Space below the ducks, for example for the pill bar.
     var bottom: CGFloat = 52
@@ -19,6 +20,9 @@ struct HeaderScene: View {
         let dark = colorScheme == .dark
         ZStack(alignment: .bottom) {
             dark ? Color(red: 0.2, green: 0.24, blue: 0.38) : Color(red: 0.75, green: 0.88, blue: 0.93)
+            Circle().fill(Color(red: 1, green: 0.95, blue: 0.77)).frame(width: 30)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 22).padding(.trailing, 40)
             Hill(crest: 0.45).fill(dark ? Color(red: 0.21, green: 0.34, blue: 0.3) : Color(red: 0.64, green: 0.77, blue: 0.55))
                 .frame(height: bottom + 36)
             Hill(crest: 0.12).fill(dark ? Color(red: 0.16, green: 0.27, blue: 0.24) : Color(red: 0.5, green: 0.67, blue: 0.45))
@@ -28,6 +32,7 @@ struct HeaderScene: View {
                 sprite(.mama, pixel: 2.5)
             }
             .padding(.bottom, bottom)
+            .opacity(hidden ? 0 : 1)
         }
         .frame(height: height)
         .clipped()

@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -21,7 +22,7 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
-            HeaderScene(chicks: model.chicks, size: model.size, sleeping: model.sleeping, height: 184)
+            HeaderScene(chicks: model.chicks, size: model.size, sleeping: model.sleeping, hidden: model.hidden, height: 184)
             PillBar {
                 ForEach(Tab.allCases, id: \.self) { item in
                     Button {
@@ -44,7 +45,9 @@ struct SettingsView: View {
                 case .general:
                     ToggleRow(
                         title: "Beim Anmelden starten",
-                        isOn: Binding(get: { model.startsAtLogin }, set: { model.setStartsAtLogin($0) }))
+                        detail: model.loginStatus == .requiresApproval
+                            ? "Erst in den Systemeinstellungen unter „Anmeldeobjekte“ erlauben" : nil,
+                        isOn: Binding(get: { model.loginStatus == .enabled }, set: { model.setStartsAtLogin($0) }))
                     ToggleRow(
                         title: "Bei Vollbild ausblenden", detail: "Filme und Spiele bleiben entenfrei",
                         isOn: $model.hideInFullScreen)
@@ -74,5 +77,9 @@ struct SettingsView: View {
         }
         .frame(width: 470)
         .ignoresSafeArea()
+        .onAppear { model.refreshLoginStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.refreshLoginStatus()
+        }
     }
 }

@@ -58,6 +58,7 @@ public func platforms(
             for front in windows[..<depth] where front.frame.minY <= y && front.frame.maxY > y {
                 pieces = pieces.flatMap { piece in
                     [(piece.0, min(piece.1, front.frame.minX)), (max(piece.0, front.frame.maxX), piece.1)]
+                        .filter { $0.1 - $0.0 >= minWidth }
                 }
             }
             for piece in pieces where piece.1 - piece.0 >= minWidth {

@@ -29,8 +29,8 @@ public struct Body: Sendable {
 
     /// Follows the platform. Returns nil if it is gone or covered at this spot.
     mutating func ride(_ platforms: [Platform]) -> Platform? {
-        guard let id = platformID,
-            let platform = platforms.first(where: { $0.id == id && $0.contains($0.originX + offset) })
+        guard let id = platformID else { return nil }
+        guard let platform = platforms.first(where: { $0.id == id && $0.contains($0.originX + offset) })
         else {
             letGo()
             return nil
