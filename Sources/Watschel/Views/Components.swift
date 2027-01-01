@@ -5,6 +5,15 @@ extension Color {
     static let duckGreen = Color(red: 0.25, green: 0.56, blue: 0.33)
 }
 
+/// A menu bar app is never active by itself, so its windows would open behind others.
+@MainActor
+func bringToFront(_ id: String) {
+    Task {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(id) == true }?.orderFrontRegardless()
+    }
+}
+
 extension View {
     /// Draws the header behind the title bar without making the window taller.
     func fillsTitleBar() -> some View { modifier(FillsTitleBar()) }
@@ -16,7 +25,10 @@ private struct FillsTitleBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.top, -titleBar)
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: {
+                // Only ever grow: while the window resizes, the inset is briefly reported as 0.
+                titleBar = max(titleBar, $0)
+            }
     }
 }
 

@@ -22,7 +22,7 @@ struct MainMenuView: View {
             HStack {
                 Button("Einstellungen …") {
                     openWindow(id: "settings")
-                    NSApp.activate()
+                    bringToFront("settings")
                     dismiss()
                 }
                 Spacer()

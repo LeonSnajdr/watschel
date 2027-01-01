@@ -28,6 +28,6 @@ struct WelcomeView: View {
         }
         .frame(width: 340)
         .fillsTitleBar()
-        .onAppear { NSApp.activate() }
+        .onAppear { bringToFront("welcome") }
     }
 }

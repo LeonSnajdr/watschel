@@ -261,11 +261,11 @@ public struct World: Sendable {
         let left = mama.body.x - target.minX
         let right = target.maxX - mama.body.x
         var gap = (sleeping ? 30 : 38) * scale
-        let needed = gap * count + 8 * scale
+        let needed = gap * count + 16 * scale
         let behind = mama.facesLeft ? right : left
         let onRight = behind >= needed ? mama.facesLeft : right > left
         gap = min(gap, (onRight ? right : left) / count)
-        let place = mama.body.x + (onRight ? 1 : -1) * (gap * CGFloat(i) + 8 * scale)
+        let place = mama.body.x + (onRight ? 1 : -1) * (gap * CGFloat(i) + 16 * scale)
 
         if target != platform {
             guard ducks[i].timer <= 0 else { return false }
@@ -279,7 +279,7 @@ public struct World: Sendable {
             ducks[i].state = .walk(to: goal, hurry: distance > gap)
             return true
         }
-        guard distance > gap * 0.6 else { return false }
+        guard distance > gap * 0.25 else { return false }
         ducks[i].state = .walk(to: goal, hurry: distance > gap)
         return true
     }
