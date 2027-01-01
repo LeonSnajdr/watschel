@@ -2,6 +2,8 @@
 
 Eine kleine Pixel-Entenfamilie, die auf deinen Mac-Fenstern wohnt. Sie watschelt, schläft, frisst Brot und lässt sich streicheln.
 
+Jede Ente hat ihren eigenen Look: Mützen und Schals passend zur Jahreszeit, aus der Ankleide oder selbst gemalt. Eigene Teile lassen sich als Datei teilen, ein Doppelklick darauf legt sie in die Ankleide.
+
 macOS 15 oder neuer, Mac mit Apple-Chip. Braucht keine Berechtigungen. Geht nur ins Internet, um einmal am Tag bei GitHub nach Updates zu sehen (abschaltbar).
 
 ## Bauen

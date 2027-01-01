@@ -2,7 +2,7 @@ import SwiftUI
 
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismissWindow) private var dismissWindow
+    let close: () -> Void
     @State private var startAtLogin = true
 
     var body: some View {
@@ -19,7 +19,7 @@ struct WelcomeView: View {
                 Button("Enten rauslassen") {
                     if startAtLogin { model.setStartsAtLogin(true) }
                     model.finishWelcome()
-                    dismissWindow(id: "welcome")
+                    close()
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .keyboardShortcut(.defaultAction)
@@ -27,7 +27,5 @@ struct WelcomeView: View {
             .padding(24)
         }
         .frame(width: 340)
-        .fillsTitleBar()
-        .onAppear { bringToFront("welcome") }
     }
 }

@@ -1,5 +1,6 @@
 import ServiceManagement
 import SwiftUI
+import WatschelCore
 
 struct SettingsView: View {
     private enum Tab: String, CaseIterable {
@@ -7,42 +8,24 @@ struct SettingsView: View {
         case ducks = "Enten"
         case sounds = "Töne"
         case updates = "Updates"
-
-        var symbol: String {
-            switch self {
-            case .general: "slider.horizontal.3"
-            case .ducks: "bird"
-            case .sounds: "speaker.wave.2"
-            case .updates: "arrow.triangle.2.circlepath"
-            }
-        }
     }
 
     @Environment(AppModel.self) private var model
     @Environment(Updater.self) private var updater
     @State private var tab = Tab.ducks
+    @Namespace private var glass
 
     var body: some View {
         @Bindable var model = model
         @Bindable var updater = updater
         VStack(spacing: 0) {
-            HeaderScene(chicks: model.chicks, size: model.size, sleeping: model.sleeping, hidden: model.hidden, height: 184)
-            PillBar {
-                ForEach(Tab.allCases, id: \.self) { item in
-                    Button {
-                        tab = item
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: item.symbol)
-                            if item == tab { Text(item.rawValue) }
-                        }
-                    }
-                    .buttonStyle(PillButtonStyle(selected: item == tab))
-                    .help(item.rawValue)
-                    .accessibilityLabel(item.rawValue)
-                    .accessibilityAddTraits(item == tab ? .isSelected : [])
-                }
-            }
+            HeaderScene(
+                season: Season(month: model.month), chicks: model.chicks, wearing: model.wearing, size: model.size,
+                sleeping: model.sleeping, hidden: model.hidden, height: 170)
+            GlassPicker(
+                selection: $tab, values: Tab.allCases, width: 94, id: "tabs", namespace: glass, name: \.rawValue
+            ) { Text($0.rawValue).fontWeight(.medium) }
+            .padding(.vertical, 14)
 
             Card {
                 switch tab {
@@ -56,6 +39,15 @@ struct SettingsView: View {
                         title: "Bei Vollbild ausblenden", detail: "Filme und Spiele bleiben entenfrei",
                         isOn: $model.hideInFullScreen)
                     ToggleRow(title: "Nachts schlafen", detail: "Von 22 bis 7 Uhr", isOn: $model.sleepAtNight)
+                    Row(title: "Schnee, Blüten und Blätter") {
+                        Picker("Schnee, Blüten und Blätter", selection: $model.weather) {
+                            Text("Aus").tag(0.0)
+                            Text("Wenig").tag(1.0)
+                            Text("Viel").tag(3.0)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
                 case .ducks:
                     Row(title: "Name der Mama") {
                         TextField("Name der Mama", text: $model.mamaName).labelsHidden().frame(width: 130)
@@ -84,10 +76,10 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 22)
+            // As high as the longest tab, so that the window keeps its size.
+            .frame(height: 226, alignment: .top)
         }
         .frame(width: 470)
-        .fillsTitleBar()
         .onAppear { model.refreshLoginStatus() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginStatus()

@@ -64,16 +64,8 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
 
     private func showWindow(activate: Bool) {
         if window == nil {
-            let content = NSHostingController(rootView: UpdateView().environment(self))
-            let window = NSWindow(contentViewController: content)
-            window.styleMask = [.titled, .closable, .fullSizeContentView]
-            window.title = "Update"
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.isReleasedWhenClosed = false
+            let window = NSWindow.card("Update", content: UpdateView().environment(self))
             window.delegate = self
-            window.setContentSize(content.view.fittingSize)
-            window.center()
             self.window = window
         }
         if activate { NSApp.activate(ignoringOtherApps: true) }

@@ -32,7 +32,6 @@ struct UpdateView: View {
             .padding(24)
         }
         .frame(width: 340)
-        .fillsTitleBar()
     }
 
     private func text(_ title: String, _ detail: String) -> some View {

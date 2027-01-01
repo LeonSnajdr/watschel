@@ -114,26 +114,20 @@ private final class DuckView: NSView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
+        let duck = duck
+        let model = model
         menu.addItem(.sectionHeader(title: model.title(duck)))
-        add("Streicheln", #selector(petDuck), to: menu)
-        add("Brot geben", #selector(feedDuck), to: menu)
-        add("Schlafen legen", #selector(napDuck), to: menu)
+        menu.addRoundButtons([
+            RoundAction(title: "Streicheln", symbol: "heart") { model.pet(duck) },
+            RoundAction(title: "Füttern", symbol: "fork.knife") { model.feed(duck) },
+            RoundAction(title: "Anziehen", symbol: "tshirt") { model.dress(duck) },
+        ])
         menu.addItem(.separator())
-        add("Hierbleiben", #selector(toggleStay), to: menu).state = model.stays(duck) ? .on : .off
-        add("Alle Enten ausblenden", #selector(hideAll), to: menu)
+        menu.addItem(ActionItem("Schlafen legen") { model.nap(duck) })
+        menu.addItem(
+            ActionItem("Hierbleiben", isOn: model.stays(duck)) { model.setStays(duck, !model.stays(duck)) })
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Alle Enten ausblenden") { model.hidden = true })
         return menu
     }
-
-    @discardableResult
-    private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
-        let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-        item.target = self
-        return item
-    }
-
-    @objc private func petDuck() { model.pet(duck) }
-    @objc private func feedDuck() { model.feed(duck) }
-    @objc private func napDuck() { model.nap(duck) }
-    @objc private func toggleStay() { model.setStays(duck, !model.stays(duck)) }
-    @objc private func hideAll() { model.hidden = true }
 }

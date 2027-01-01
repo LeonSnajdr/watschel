@@ -50,6 +50,46 @@ public enum Sprites {
         return rows
     }
 
+    /// Left edge of the head.
+    public static func headColumn(_ kind: Kind) -> Int { kind == .mama ? 9 : 2 }
+
+    /// RGB colours row by row, `Piece.clear` where nothing is. Grows if clothes stick out at the top, and equally on
+    /// both sides if they stick out there, so that the feet stay in the middle.
+    public static func grid(_ kind: Kind, _ pose: Pose, wearing pieces: [Piece] = []) -> [[Int]] {
+        let colors = colors(kind)
+        let rows = pixels(kind, pose).map { $0.map { colors[$0] ?? Piece.clear } }
+        let width = rows[0].count
+        var top = 0
+        var side = 0
+        for piece in pieces {
+            piece.forEachCell { column, row, _ in
+                let x = headColumn(kind) + column
+                top = max(top, -row)
+                side = max(side, -x, x - width + 1)
+            }
+        }
+
+        let edge = [Int](repeating: Piece.clear, count: side)
+        var grid = [[Int]](repeating: [Int](repeating: Piece.clear, count: width + 2 * side), count: top)
+        grid += rows.map { edge + $0 + edge }
+        for piece in pieces {
+            piece.forEachCell { column, row, color in
+                // Sitting ducks are shorter, long scarves end at the ground.
+                guard top + row < grid.count else { return }
+                grid[top + row][side + headColumn(kind) + column] = color
+            }
+        }
+        return grid
+    }
+
+    private static func colors(_ kind: Kind) -> [Character: Int] {
+        let body: [Character: Int] =
+            kind == .mama
+            ? ["w": 0xFFFAF0, "s": 0xDCCFB8, "o": 0x6B5140]
+            : ["w": 0xFFD95A, "s": 0xEEB437, "o": 0x8A5A1E]
+        return body.merging(["b": 0xF58A2C, "d": 0xD66D17, "e": 0x33241C, "c": 0xF9B0A0]) { first, _ in first }
+    }
+
     public static let bread: [[Character]] = """
         .oooooo.
         obbbbbbo
@@ -80,6 +120,14 @@ public enum Sprites {
         pppprrpppp
         pppprrpppp
         """.split(separator: "\n").map(Array.init)
+
+    public static let flake: [[Character]] = [Array(".v."), Array("vvv"), Array(".v.")]
+    public static let snow: [[Character]] = [["v"]]
+    public static let petal: [[Character]] = [["p", "p"], ["p", "d"]]
+    public static let leaf: [[Character]] = [Array(".l."), Array("lld"), Array("dl.")]
+    public static let butterfly: [[[Character]]] = [
+        [Array("b.b"), Array("bkb"), Array("bkb"), Array(".k.")], [Array("..."), Array("bkb"), Array(".k."), Array(".k.")],
+    ]
 
     public static let snore: [[Character]] = """
         zzzz

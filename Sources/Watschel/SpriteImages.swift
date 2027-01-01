@@ -27,38 +27,61 @@ enum SpriteImages {
         return icon
     }()
 
-    private struct Key: Hashable {
-        let isMama: Bool
-        let pose: Pose
+    static func duck(_ kind: Kind, _ pose: Pose, wearing pieces: [Piece] = []) -> CGImage {
+        image(Sprites.grid(kind, pose, wearing: pieces))
     }
-    private static var ducks: [Key: CGImage] = [:]
 
-    static func duck(_ kind: Kind, _ pose: Pose) -> CGImage {
-        let key = Key(isMama: kind == .mama, pose: pose)
-        if let known = ducks[key] { return known }
-        let body: [Character: Int] =
-            kind == .mama
-            ? ["w": 0xFFFAF0, "s": 0xDCCFB8, "o": 0x6B5140]
-            : ["w": 0xFFD95A, "s": 0xEEB437, "o": 0x8A5A1E]
-        let shared: [Character: Int] = ["b": 0xF58A2C, "d": 0xD66D17, "e": 0x33241C, "c": 0xF9B0A0]
-        let result = image(Sprites.pixels(kind, pose), body.merging(shared) { first, _ in first })
-        ducks[key] = result
-        return result
+    /// Head of a standing duck with room for the clothes, for tiles and buttons.
+    static func portrait(_ kind: Kind, wearing pieces: [Piece], from firstRow: Int) -> CGImage {
+        let size = 17
+        let grid = Sprites.grid(kind, .stand, wearing: pieces)
+        let standing = Sprites.grid(kind, .stand)
+        let top = grid.count - standing.count + firstRow
+        let left = (grid[0].count - standing[0].count) / 2 + Sprites.headColumn(kind) - 4
+        return image(
+            (top..<top + size).map { y in
+                (left..<left + size).map { x in
+                    grid.indices.contains(y) && grid[y].indices.contains(x) ? grid[y][x] : Piece.clear
+                }
+            })
+    }
+
+    /// Only the clothes, for dragging.
+    static func clothes(_ piece: Piece) -> CGImage {
+        let width = Piece.columns.count
+        return image((0..<Piece.rows.count).map { row in Array(piece.cells[row * width..<(row + 1) * width]) })
+    }
+
+    static func particles(_ season: Season) -> [CGImage] {
+        switch season {
+        case .winter: [image(Sprites.flake, ["v": 0xFFFFFF]), image(Sprites.snow, ["v": 0xFFFFFF])]
+        case .spring: [image(Sprites.petal, ["p": 0xF7B3C8, "d": 0xEC8FAC])]
+        case .autumn:
+            [image(Sprites.leaf, ["l": 0xD9692B, "d": 0x9C4518]), image(Sprites.leaf, ["l": 0xE0A62F, "d": 0xA87416])]
+        case .summer: []
+        }
+    }
+
+    static let butterflies = [0x7C8FF0, 0xF0A04B].map { color in
+        Sprites.butterfly.map { image($0, ["b": color, "k": 0x2F2B33]) }
     }
 
     private static func image(_ rows: [[Character]], _ colors: [Character: Int]) -> CGImage {
-        let width = rows[0].count
+        image(rows.map { $0.map { colors[$0] ?? Piece.clear } })
+    }
+
+    private static func image(_ grid: [[Int]]) -> CGImage {
+        let width = grid[0].count
         let context = CGContext(
-            data: nil, width: width, height: rows.count, bitsPerComponent: 8, bytesPerRow: 0,
+            data: nil, width: width, height: grid.count, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        for (y, row) in rows.enumerated() {
-            for (x, key) in row.enumerated() {
-                guard let color = colors[key] else { continue }
+        for (y, row) in grid.enumerated() {
+            for (x, color) in row.enumerated() where color != Piece.clear {
                 context.setFillColor(
                     red: CGFloat(color >> 16 & 0xFF) / 255, green: CGFloat(color >> 8 & 0xFF) / 255,
                     blue: CGFloat(color & 0xFF) / 255, alpha: 1)
-                context.fill(CGRect(x: x, y: rows.count - 1 - y, width: 1, height: 1))
+                context.fill(CGRect(x: x, y: grid.count - 1 - y, width: 1, height: 1))
             }
         }
         return context.makeImage()!

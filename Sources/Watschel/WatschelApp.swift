@@ -1,48 +1,93 @@
 import SwiftUI
+import WatschelCore
 
 @main
 struct WatschelApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
+    // All windows are opened from AppKit menus, which SwiftUI scenes do not support. An app needs at least one scene.
     var body: some Scene {
-        MenuBarExtra {
-            MainMenuView().environment(delegate.model)
-        } label: {
-            Image(nsImage: SpriteImages.menuBarIcon)
-        }
-        .menuBarExtraStyle(.window)
-
-        Window("Einstellungen", id: "settings") {
-            SettingsView().environment(delegate.model).environment(delegate.updater)
-        }
-        .cardWindow()
-        .defaultLaunchBehavior(.suppressed)
-
-        Window("Willkommen", id: "welcome") {
-            WelcomeView().environment(delegate.model)
-        }
-        .cardWindow()
-        .defaultLaunchBehavior(delegate.model.welcomed ? .suppressed : .presented)
-    }
-}
-
-extension Scene {
-    fileprivate func cardWindow() -> some Scene {
-        windowStyle(.hiddenTitleBar)
-            .windowResizability(.contentSize)
-            .restorationBehavior(.disabled)
+        Settings { EmptyView() }
+            .commands { CommandGroup(replacing: .appSettings) {} }
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = AppModel()
-    let updater = Updater()
+    private let model = AppModel()
+    private let updater = Updater()
+    private var statusMenu: StatusMenu?
+    private var windows: [String: NSWindow] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        model.openWardrobe = { [weak self] in self?.showWardrobe() }
+        statusMenu = StatusMenu(model: model) { [weak self] in self?.showSettings() }
         model.start()
         updater.start()
+        if !model.welcomed { showWelcome() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Opening the app again is the way in if the menu bar icon does not fit next to the notch.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if !hasVisibleWindows { model.welcomed ? showSettings() : showWelcome() }
+        return false
+    }
+
+    /// Clothes somebody shared.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            do {
+                model.receive(try SharedPiece(contentsOf: url).piece)
+                showWardrobe()
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "„\(url.lastPathComponent)“ passt den Enten nicht"
+                alert.informativeText = "In der Datei ist keine Entenkleidung."
+                NSApp.activate(ignoringOtherApps: true)
+                alert.runModal()
+            }
+        }
+    }
+
+    private func showWelcome() {
+        show("Willkommen") { WelcomeView { [weak self] in self?.windows["Willkommen"]?.close() }.environment(self.model) }
+    }
+
+    private func showSettings() {
+        show("Einstellungen") { SettingsView().environment(self.model).environment(self.updater) }
+    }
+
+    private func showWardrobe() {
+        show("Kleiderschrank") { WardrobeView().environment(self.model) }
+    }
+
+    private func show(_ title: String, @ViewBuilder content: () -> some View) {
+        let window = windows[title] ?? .card(title, content: content())
+        // An empty toolbar moves the window buttons into our inset card and makes the corners rounder.
+        if title == "Kleiderschrank", window.toolbar == nil { window.toolbar = NSToolbar() }
+        windows[title] = window
+        // A menu bar app is never active by itself, so its windows would open behind others.
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+    }
+}
+
+extension NSWindow {
+    /// The look of all our windows: no title, content up to the top edge.
+    static func card(_ title: String, content: some View) -> NSWindow {
+        let controller = NSHostingController(rootView: content)
+        controller.safeAreaRegions = []
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        window.title = title
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.setContentSize(controller.view.fittingSize)
+        window.center()
+        return window
+    }
 }

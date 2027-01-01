@@ -1,6 +1,6 @@
 # Watschel 1.0: plan
 
-Native macOS desktop pet: a pixel duck family that lives on window edges. A gift, due 2027-01-10. Cute, never annoying. Design spec: `docs/mockups.html`.
+Native macOS desktop pet: a pixel duck family that lives on window edges. A gift, due 2027-01-10. Cute, never annoying. Design spec: `docs/mockups.html`, clothes and menus: `docs/clothes-mockup.html`.
 
 ## Constraints
 
@@ -18,19 +18,23 @@ Package.swift            app target and Sparkle only declared on macOS
 build.sh
 Resources/               Info.plist, sounds, icon
 Sources/WatschelCore/    pure Swift, no AppKit, unit tested
-  Sprites.swift          pixel grids and poses
+  Sprites.swift          pixel grids, poses, colours
+  Clothes.swift          pieces, seasons, outfits
   Platforms.swift        visible top edges from the window list
   Body.swift             position on a platform, falling, riding along
   World.swift            ducks, bread, sleep, tick(dt)
 Sources/Watschel/
-  WatschelApp.swift      @main, MenuBarExtra, windows
+  WatschelApp.swift      @main, windows, opening shared clothes
+  Menus.swift            status and context menu with round buttons
+  SharedPiece.swift      .watschel file for sharing a piece
+  Weather.swift          snow, petals, leaves, butterflies
   AppModel.swift         settings (UserDefaults), timer, connects world and panels
   WindowList.swift       CGWindowListCopyWindowInfo -> [WindowInfo]
   SpritePanel.swift      small transparent NSPanel per duck/bread, mouse and right-click
   SpriteImages.swift     pixel grids -> CGImage
   Sounds.swift
   Updater.swift          Sparkle with our own window
-  Views/                 Header scene, PillBar, MainMenu, Settings, Welcome
+  Views/                 Wardrobe with paint mode, Settings, Welcome, Update, glass controls
 Tests/WatschelCoreTests/
 ```
 
@@ -46,6 +50,9 @@ Tests/WatschelCoreTests/
 8. **Full screen:** panels join all spaces, without `.fullScreenAuxiliary` unless the user turns hiding off.
 9. **Updates:** Sparkle 2, EdDSA signed, GitHub Releases + appcast. Own window instead of Sparkle's. A `v*` tag builds and publishes the release.
 10. **Night sleep** only acts at 22:00 and 7:00, so the sleep button can override it.
+11. **Clothes** are 14×16 cells placed relative to the head, so one drawing fits every pose, mama and chicks. Two slots, head and neck. Each duck wears the season's clothes unless something else is chosen. Shared files are validated before they are added.
+12. **Seasons** follow the calendar month. Weather is one click-through panel per screen moved by Core Animation, off with Reduce Motion. `-month 4` as launch argument shows another month.
+13. **Glass:** `glassEffect` on macOS 26 and newer, plain round shapes before. Controls keep their place, hovering and morphing only change the drawing.
 
 ## Milestones
 
@@ -56,7 +63,7 @@ Tests/WatschelCoreTests/
 
 ## Not in 1.0
 
-Pond, notes, hats, seasonal events, localisation (German only), analytics, plugin systems, protocols with a single implementation.
+Pond, notes, snow lying on window edges, localisation (German only), analytics, plugin systems, protocols with a single implementation.
 
 ## Risks
 
