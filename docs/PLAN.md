@@ -1,6 +1,6 @@
 # Watschel 1.0: plan
 
-Native macOS desktop pet: a pixel duck family that lives on window edges. A gift, due 2027-01-10. Cute, never annoying. Design spec: `docs/mockups.html`, clothes and menus: `docs/clothes-mockup.html`.
+Native macOS desktop pet: a pixel duck family that lives on window edges. A gift, due 2027-01-10. Cute, never annoying. Design spec: `docs/mockups.html`, clothes and menus: `docs/clothes-mockup.html`, touching and sleeping: `docs/touch-mockup.html`, snow: `docs/snow-mockup.html`.
 
 ## Constraints
 
@@ -26,17 +26,23 @@ Sources/WatschelCore/    pure Swift, no AppKit, unit tested
   Snow.swift             snow on windows, in columns
   Platforms.swift        visible top edges from the window list
   Body.swift             position on a platform, falling, riding along
-  World.swift            ducks, bread, sleep, tick(dt)
+  World.swift            ducks, bread, tick(dt)
+  Duck.swift             what a duck does, its pose
+  Feel.swift             how it looks meanwhile: springs for squashing, leaning, swinging, hopping
+  Touch.swift            stroking, clicking, waking by tapping
+  Tipping.swift          on the back for joy, drawn with all clothes
+  Sleeping.swift         who wants to sleep, falling asleep, waking up
   Cuddling.swift         chicks close to mama in the evening
-  Playing.swift          cake, snowman, snowballs
+  Playing.swift          cake, ducks that build a snowman and throw snowballs
+  Snowballs.swift        balls of snow for the mouse: rolling, throwing, stacking, hitting ducks
 Sources/Watschel/
   WatschelApp.swift      @main, windows, opening shared clothes
   Menus.swift            status and context menu with round buttons
   Draft.swift            piece being painted, survives quitting
   SharedPiece.swift      .watschel file for sharing a piece
   Weather.swift          snow, petals, leaves, butterflies, confetti, fireworks
-  SnowLayer.swift        shows the snow on windows, wiped by the mouse
-  BurstPanel.swift       snow and confetti that fly up once
+  SnowLayer.swift        shows the snow on windows, lets the mouse grab it
+  BurstPanel.swift       snow and confetti that fly up once, hearts that rise
   Clock.swift            the time, `-now 2026-12-31T23:50` starts the app at another one
   AppModel.swift         settings (UserDefaults), timer, connects world and panels
   WindowList.swift       CGWindowListCopyWindowInfo -> windows, full-screen apps
@@ -53,18 +59,19 @@ Tests/WatschelCoreTests/
 1. **One small panel per duck instead of a full-screen overlay.** Clicks outside ducks need no handling, multi-display works for free, no SpriteKit.
 2. **Platforms = visible parts of window top edges plus the bottom of each screen's visible frame (Dock top).** Windows come front to back, parts covered by a window in front are removed.
 3. **A standing duck stores window id + x offset.** Window moves: duck moves along. Window gone or edge covered: duck falls and flutters to the next platform below.
-4. **Duck states:** stand, walk, hop, sit, sleep, happy, fall, held. Random choice with a seeded generator, so tests are deterministic.
+4. **Three separate things per duck:** what it does (`Duck.State`), how it looks (`Feel`, goes on in every state, so nothing jumps) and whether it wants to sleep (`Bed`, with deadlines in real time). Random choice with a seeded generator, so tests are deterministic.
 5. **Chicks** follow mama with a gap if on the same platform. Otherwise they wander on their own, and hop to mama when called or after a while.
 6. **Bread** falls to a platform, ducks on that platform run to it, the first one eats it. It lands near mama, at most 6 pieces, and wakes sleeping ducks. Uneaten after 30 s: it disappears.
-7. **One timer.** 30 Hz while something moves, 10 Hz while all ducks rest, 1 Hz while they are covered, none while the display is off or another user is active. The window list is read at most 10 times a second, on every tick only while a window moves. Edges are only built again when windows change. Weather runs at about 15 frames a second and stops in Low Power Mode.
+7. **One timer.** 60 Hz while a duck or a ball is touched or still swings, 30 Hz while something moves, 10 Hz while all ducks rest, 1 Hz while they are covered, none while the display is off or another user is active. The window list is read at most 10 times a second, on every tick only while a window moves. Edges are only built again when windows change. Weather runs at about 15 frames a second and stops in Low Power Mode.
 8. **Full screen:** panels join all spaces, so they would also show up there. The Dock puts a surface right above the desktop picture behind full-screen apps; on those screens ducks and weather are ordered out unless the user turns hiding off.
 9. **Updates:** Sparkle 2, EdDSA signed, GitHub Releases + appcast. Own window instead of Sparkle's. A `v*` tag builds and publishes the release.
-10. **Night sleep** only acts at 22:00 and 7:00, so the sleep button can override it.
+10. **Night sleep** comes from the clock. Woken ducks stay up for two minutes after the last touch, by day until told otherwise. Stroking never wakes, three taps do, and so does a fall of 250 pt.
 11. **Clothes** are 14×16 cells placed relative to the head, so one drawing fits every pose, mama and chicks. Two slots, head and neck. Each duck wears the season's clothes unless something else is chosen. Shared files are validated before they are added.
 12. **Seasons** follow the calendar month. Weather is one click-through panel per screen moved by Core Animation, off with Reduce Motion. `-month 4` as launch argument shows another month.
 13. **Glass:** `glassEffect` on macOS 26 and newer, plain round shapes before. Controls keep their place, hovering and morphing only change the drawing.
 14. **Special days** live only in the settings of the Mac. They replace the hat and the weather, and mama gets a cake or flowers. On New Year's Eve the night begins at 1:00.
-15. **Snow on windows** needs no permission: the mouse position is read while the loop runs, clicks always go to the window below. None beside the Dock, whose width is unknown. Ducks build a snowman every few hours or from the menu.
+15. **Snow on windows** needs no permission: the mouse position is read while the loop runs, windows can still be moved and resized because snow only takes clicks from 3 pt above the edge. A transparent panel only lets clicks through its gaps with one layer per piece. None beside the Dock, whose width is unknown. Ducks build a snowman every few hours or from the menu. A finished one becomes three ordinary balls. At most 12 balls, loose ones melt after 10 minutes, snowmen after 30.
+16. **Never set `ignoresMouseEvents` to false** on a transparent panel: macOS then keeps clicks on transparent pixels, too.
 
 ## Milestones
 
@@ -81,4 +88,4 @@ Pond, notes, rainy days, localisation (German only), analytics, plugin systems, 
 
 - Ad-hoc signed Sparkle updates on macOS 27: test first in milestone 4. Fallback: link to the release page.
 - Stage Manager, Mission Control and multi-display coordinates: check by hand on the Mac.
-- Also unverified: click-through on transparent pixels, login item with ad-hoc signing.
+- Also unverified: login item with ad-hoc signing.

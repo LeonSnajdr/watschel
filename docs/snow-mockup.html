@@ -1,0 +1,384 @@
+<!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Schnee mit der Maus</title><style>
+:root{--font-sans:system-ui;--foreground:#222;--secondary:#eee;--border:#ccc;--ring:#4a7;--primary:#2f6b3c;--primary-foreground:#fff;--radius:12px}
+*{box-sizing:border-box}body{font:14px/1.45 var(--font-sans);color:var(--foreground)}
+canvas{display:block;width:100%;height:400px;border-radius:var(--radius);touch-action:none;cursor:default}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+button{font:inherit;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:18px;padding:7px 14px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ring)}button[aria-pressed=true]{background:var(--primary);color:var(--primary-foreground)}
+.sp{flex:1}
+</style><body>
+<canvas id="c" aria-label="Verschneites Fenster mit Enten, Schnee lässt sich mit der Maus rollen"></canvas>
+<div class="bar"><span>Vormachen:</span><button data-demo="roll">Kugel rollen</button><button data-demo="toss">Ente abwerfen</button><button data-demo="man">Schneemann bauen</button></div>
+<div class="bar"><button id="fresh">Neuer Schnee</button><span class="sp"></span><button id="size" aria-pressed="false">Echte Größe</button><button id="snd" aria-pressed="true">Ton</button></div>
+<script>
+const SND={};
+const ART={mama:`...........oooo.....
+..........owwwwo....
+.........owwwwwwo...
+.........owwwewwobb.
+.........owwwewwbbbb
+.........owwccwwodd.
+..o......owwwwwwo...
+.owoooooowwwwwwo....
+.owwwwwwwwwwwwwo....
+.owwwssssswwwwwwo...
+.owwswwwwwswwwwwo...
+..owwsswwwswwwwwo...
+..owwwwssswwwwwo....
+...oowwwwwwwwoo.....
+.....oooooooo.......
+......bb..bb........
+......bbb.bbb.......`,chick:`....oooo....
+...owwwwo...
+..owwwwwwo..
+..owwwewwobb
+..owwwewwbb.
+o.owwccwwo..
+wowwwwwwo...
+owwwsswwwo..
+owwsssswwo..
+.owwwwwwwo..
+..ooooooo...
+...bb.bb....`};
+const HEART=['.h.h.','hhhhh','hhhhh','.hhh.','..h..'],SNORE=['zzzz','..z.','.z..','zzzz'],BANG=['rr','rr','rr','..','rr'],STAR=['..y..','..y..','yyyyy','.yyy.','.y.y.'];
+const COL={mama:{w:'#FFFAF0',s:'#DCCFB8',o:'#6B5140'},chick:{w:'#FFD95A',s:'#EEB437',o:'#8A5A1E'}};
+const EXTRA={b:'#F58A2C',d:'#D66D17',e:'#33241C',c:'#F9B0A0',r:'#F0647A',m:'#A8433F',n:'#FFFFFF',i:'#DCE8F4'};
+const cv=document.getElementById('c'),g=cv.getContext('2d');let W=728,H=400,cell=7,sound=true,T=0;
+const clamp=(x,a,b)=>Math.min(Math.max(x,a),b),rnd=(a,b)=>a+Math.random()*(b-a);
+let mode='roll',night=false,dark=0;
+// body grows into a ball of feathers, the face stays where it is
+function fluffy(rows,mama,p,t){
+  const L=5,U=5,w=rows[0].length+2*L,low=mama?14:10,h=rows.length+U,G=Array.from({length:h},()=>Array(w).fill('.'));
+  rows.forEach((r,y)=>r.forEach((c,x)=>G[y+U][x+L]=c));
+  const end=mama?[9.8,8.6,7.4]:[6.7,6.8,4.6],rx=(mama?6:4)+(end[0]-(mama?6:4))*p,ry=3+(end[1]-3)*p,cx=end[2]+L,cy=low+.5-ry+U;
+  const inside=(x,y)=>{const a=Math.atan2(y-cy,x-cx),tuft=1+.085*p*Math.sign(Math.sin(a*11+Math.floor(t*5)*.9));return y-U<=low&&((x-cx)/rx)**2+((y-cy)/ry)**2<=tuft*tuft};
+  const M=G.map((r,y)=>r.map((c,x)=>'wsoec r'.includes(c)&&y-U<=low&&c!=' '||inside(x,y)));
+  const out=G.map(r=>[...r]);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!M[y][x])continue;const c=G[y][x];
+    const rim=!M[y-1]?.[x]||!M[y+1]?.[x]||!M[y][x-1]||!M[y][x+1];
+    if('ecr'.includes(c)||c=='s')continue;
+    if('bd'.includes(c)&&y-U<7)continue;
+    out[y][x]=rim?'o':(y-U>7&&(x*3+y*7)%13==0)?'s':'w'}
+  return{rows:out,w,mid:rows[0].length/2+L}}
+// Body, head and feet turn on their own. Every step is drawn anew on the pixel grid, so nothing jumps.
+const RIG={mama:{c:[8.5,11],n:[12.5,7],head:[0,7,9,16],body:[7,14],feet:[7,11],leg:1,dx:-1.2},
+  chick:{c:[5,8],n:[5.5,5.6],head:[0,5,2,9],body:[5,10],feet:[4,7],leg:0,dx:-1.2}};
+const KEYS=[[0,0],[.16,-.07],[.66,1.06],[.84,.95],[1.0,1.02],[1.15,1],[2.3,1],[2.5,1.07],[3.0,-.06],[3.2,0]];
+function tip(t){if(t<=0)return 0;for(let i=1;i<KEYS.length;i++){const[a,x]=KEYS[i-1],[b,y]=KEYS[i];if(t<b){let u=(t-a)/(b-a);u=i==2?.45*u*u*(3-2*u)+.55*u*u:u*u*(3-2*u);
+  return x+(y-x)*u+(i==6?Math.sin((t-a)*6.5)*.022*Math.sin(Math.PI*u):0)}}return 0}
+function tipped(kind,src,k,kh,ph,ramp,tuck){
+  const q=RIG[kind],W0=34,H0=27,ox=17-src[0].length/2,A=-Math.PI*k,B=-Math.PI/2*kh;
+  const rot=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
+  const solid=(x,y,y0,y1,x0,x1)=>y>=y0&&y<=y1&&x>=x0&&x<=x1&&'wsoecr'.includes(src[y]?.[x]||'?');
+  const toBody=(x,y)=>{const[a,b]=rot(x-q.c[0],y-q.c[1],A);return[a+q.c[0],b+q.c[1]]};
+  let N=toBody(...q.n);const toHead=(x,y)=>{const[a,b]=rot(x-q.n[0],y-q.n[1],B);return[a+N[0],b+N[1]]};
+  const inBody=(x,y)=>solid(x,y,...q.body,0,99),inHead=(x,y)=>solid(x,y,...q.head);
+  const low=(test,to)=>{let m=-99;for(let y=0;y<src.length;y++)for(let x=0;x<src[0].length;x++)if(test(x,y))for(const d of[[0,0],[1,0],[0,1],[1,1]])m=Math.max(m,to(x+d[0],y+d[1])[1]);return m};
+  // on the back, head and body both rest on the ground
+  const c=clamp(kh,0,1),bl=low(inBody,toBody);N=[N[0]+q.dx*c,N[1]+(bl-low(inHead,toHead))*c];
+  const len=q.leg+(2-q.leg)*clamp(k*2-.6,0,1);
+  const feet=q.feet.map((f,i)=>{const sw=Math.sin(ph+i*Math.PI)*.4*ramp,pull=(Math.cos(ph+i*Math.PI)*.5+.5)*.9*ramp;return{f,sw,len:len-pull}});
+  const top=q.body[1]+1-(q.leg+1)*tuck*(1-clamp(k*2,0,1)),standing=toBody(0,0)&&Math.max(...feet.map(o=>toBody(o.f,top+o.len+1)[1]));
+  const ground=Math.max(bl,standing,low(inHead,toHead)),G=Array.from({length:H0},()=>Array(W0).fill('.')),M=Array.from({length:H0},()=>Array(W0).fill(0));
+  for(let Y=0;Y<H0;Y++)for(let X=0;X<W0;X++){
+    const x=X+.5-ox,y=Y+.5-H0+ground;
+    let[a,b]=rot(x-q.c[0],y-q.c[1],-A);a+=q.c[0];b+=q.c[1];
+    for(const o of feet){const[u,v]=rot(a-o.f,b-top,-o.sw);if(v>=-.6&&(v<o.len&&Math.abs(u)<=1||v>=o.len&&v<=o.len+1&&u>=-1&&u<=(kind=='mama'?2:1)))G[Y][X]='b'}
+    const bx=Math.floor(a),by=Math.floor(b);if(inBody(bx,by)){M[Y][X]=1;G[Y][X]=src[by][bx]=='s'?'s':'w'}
+    const wing=src.wing?.[by]?.[bx];if(wing)G[Y][X]=wing+'!';
+    let[m,n]=rot(x-N[0],y-N[1],-B);const hx=Math.floor(m+q.n[0]),hy=Math.floor(n+q.n[1]);
+    if(inHead(hx,hy)){M[Y][X]=1;G[Y][X]='w'}
+    const bc=src[hy]?.[hx];if((bc=='b'||bc=='d')&&hy<7)G[Y][X]=bc+'!'}
+  const R=G.map((g,Y)=>g.map((c,X)=>c.length>1?c[0]:M[Y][X]&&(!M[Y-1]?.[X]||Y+1<H0&&!M[Y+1][X]||Y+1==H0||!M[Y][X-1]||!M[Y][X+1])?'o':c));
+  for(let y=q.head[0];y<=q.head[1];y++)for(let x=q.head[2];x<=q.head[3];x++){const c=src[y][x];if('ecr'.includes(c)){const[a,b]=toHead(x+.5,y+.5),Y=Math.floor(b-ground+H0),X=Math.floor(a+ox);if(M[Y]?.[X])R[Y][X]=c}}
+  return{rows:R,w:W0,mid:17}}
+class Duck{
+  constructor(kind,pos){Object.assign(this,{kind,pos,joy:0,sy:1,vsy:0,lean:0,vlean:0,y:0,vy:0,down:false,combo:0,lastClick:-9,
+    state:'',until:0,z:0,bed:0,rise:0,awake:-1,drowsy:-1,yawn:-99,pokes:0,poked:-9,snore:0,alone:0,k:0,vk:0,kh:0,ph:0,kick:0,swing:0,vswing:0,held:false,left:false,runs:0,steps:0,turns:[],dir:0,run:0,lastRub:-9,speed:0,heart:0,blink:rnd(1,4),pop:0});
+    this.rows=ART[kind].split('\n').map(r=>[...r]);this.w=this.rows[0].length;this.h=this.rows.length;this.ex=kind=='mama'?13:6}
+  get x(){return W/2+this.pos*cell}
+  hit(x,y){const p=cell*1.2;return Math.abs(x-this.x)<this.w*cell/2+p&&y<floor()+6&&y>floor()-this.y-this.h*cell-p}
+  rub(dx,dt){ // only real back and forth counts
+    const s=Math.sign(dx);if(!s)return;
+    if(s!=this.dir){if(this.run>cell*2.5)this.turns.push(T);this.dir=s;this.run=0}
+    this.run+=Math.abs(dx);this.speed=this.speed*.7+Math.abs(dx)/Math.max(dt,.008)*.3;
+    this.turns=this.turns.filter(t=>T-t<.7);
+    if(this.state=='roll'&&this.turns.length>=2)this.lastRub=T;
+    if(this.state)return;
+    if(this.z<.5)this.stayUp();
+    if(this.turns.length>=2){this.lastRub=T;this.vlean+=clamp(dx/cell,-4,4)*3.2*(1-this.z*.6)}else this.vlean+=clamp(dx/cell,-4,4)*.35}
+  get asleep(){return this.z>.7}
+  // how long it stays awake at night after somebody played with it
+  stayUp(){this.awake=Math.max(this.awake,T+12)}
+  startle(){this.z=0;this.pokes=0;this.stayUp();this.vy=cell*24;this.vsy+=6;quack(this,1.35);
+    const[x,y]=head(this);P.push({x,y:y-cell*3,vx:0,vy:-cell*3,t:0,life:.8,s:cell*.8,k:'!',p:0});
+    if(this.state=='roll'){this.state='';this.joy=.3}
+    if(this.kind=='mama')ducks.forEach(d=>{if(d!=this&&d.z>.3){d.rise=T+.5+d.nr*.6;d.awake=T+12}})}
+  press(){this.down=true;this.vsy-=3;this.runs=0}
+  grab(gx,gy){if(this.held)return;this.down=false;this.held=true;this.gx=gx;this.gy=gy;this.vy=0;this.turns=[];this.combo=0;this.vsy+=3.5;
+    if(this.state=='roll'){this.state='';this.joy=Math.max(this.joy,.6)}}
+  carry(x,y,dx){this.pos=(clamp(x-this.gx,20,W-20)-W/2)/cell;this.y=Math.max(0,floor()-y-this.gy);this.vswing-=clamp(dx/cell,-5,5)*3.4}
+  drop(){this.held=false;this.fell=this.y}
+  release(){if(this.held)return this.drop();if(!this.down)return;this.down=false;
+    if(this.z>.3){ // taps wake it up bit by bit
+      this.pokes=T-this.poked<2.5?this.pokes+1:1;this.poked=T;
+      if(this.pokes>=3)return this.startle();
+      this.drowsy=T+3.5;if(this.state!='roll')this.yawn=T+.35;return quack(this,.62+this.pokes*.08)}
+    this.stayUp();
+    if(this.state=='roll'){if(T-this.pop>.66&&T-this.pop<2.3){this.pop=T-2.3;this.until=T+.9}return quack(this,1.2)}
+    this.combo=T-this.lastClick<.55?this.combo+1:1;this.lastClick=T;
+    if(this.state=='dizzy')return quack(this,.75);
+    quack(this,1+Math.min(this.combo-1,4)*.13);
+    this.vsy+=7;if(this.y<1)this.vy=cell*(15+Math.min(this.combo,4)*3);
+    if(this.combo>=5){this.combo=0;this.state='dizzy';this.until=T+2.8;this.joy=0}
+    else burst(this,1)}
+  step(dt){
+    // sleepiness: 0 awake, 1 fast asleep, everything else is drawn from it
+    const was=this.z,resting=night?T>this.bed:T<this.rise,goalZ=!resting||T>=this.rise&&T<this.awake?0:T<this.awake&&T<this.rise?1:T<this.drowsy?.35:1;
+    if(!(this.held&&goalZ>this.z)&&!(this.state=='dizzy')&&!this.runs)this.z+=clamp(goalZ-this.z,-dt*1.1,dt*.3);
+    if(was<.2&&this.z>=.2&&goalZ==1)this.yawn=T;if(was>.75&&this.z<=.75&&goalZ==0)this.yawn=T+.15;
+    if(was>.05&&this.z<=.05&&goalZ==0){this.vsy+=3;quack(this,1.05)}
+    if((was-.5)*(this.z-.5)<0)this.vsy-=2.2;
+    if(this.asleep&&!this.down){this.snore-=dt;if(this.snore<0){this.snore=1.5;if(this.joy<.3){const[x,y]=head(this);P.push({x:x+cell*3,y:y-cell,vx:cell*1.5,vy:-cell*5,t:0,life:2,s:cell*.55,k:'z',p:rnd(0,6)})}}
+      if(this.state=='roll'&&T-this.lastRub>.6)this.joy=Math.max(0,this.joy-dt*.5)}
+    const rubbing=T-this.lastRub<.25&&!this.state;
+    if(rubbing){this.joy=Math.min(1,this.joy+dt/3*(1-this.z*.35)*clamp(this.speed/(cell*48),.5,1.35));this.heart-=dt*(this.joy>.45?(this.joy-.3)*11:0);
+      if(this.heart<0){this.heart=1;burst(this,1)}
+      if(this.joy>=1){this.pop=T;this.state=mode=='fluff'?'tense':'roll';this.until=T+3.2;if(mode=='roll'){this.landed=false;if(!this.asleep)quack(this,1.25)}}}
+    else if(!this.state)this.joy=Math.max(0,this.joy-dt/1.6);
+    if(this.state&&T>this.until){
+      if(this.state=='tense'){this.state='shake';this.until=T+.75;this.joy=.3;this.vsy=9;this.vy=cell*14;quack(this,1.15);big(this);feathers(this)}
+      else{if(this.state=='roll'){burst(this,2);this.joy=.25}this.state='';this.turns=[]}}
+    const tickled=this.state=='roll'&&T-this.lastRub<.35;
+    if((tickled||this.asleep)&&T-this.pop>1.2&&T-this.pop<2.25){this.pop+=dt;this.until+=dt;if(tickled)this.heart-=dt*5}
+    if(this.state=='roll'){this.k=tip(T-this.pop);this.vk=0}else{this.vk+=(-this.k*260-this.vk*(this.held?15:23))*dt;this.k+=this.vk*dt}
+    this.kh+=(this.k-this.kh)*Math.min(1,dt*28);
+    this.kick+=((this.state=='roll'&&this.k>.9&&T-this.pop<2.4?(this.asleep?(tickled?.35:0):1):this.held&&!this.asleep?.8:0)-this.kick)*Math.min(1,dt*9);this.ph+=dt*(this.asleep?7:tickled?25:15);
+    if(this.state=='roll'){const t=T-this.pop;
+      if(t>.14&&!this.up){this.up=1;this.vy=cell*11}
+      if(t>.6&&!this.landed){this.landed=true;this.vsy-=2.6;dust(this);big(this)}
+      if(t>.9&&t<2.35&&(!this.asleep||tickled)&&(this.heart-=dt*3)<0){this.heart=1;burst(this,1)}
+      if(t>2.55&&this.up==1){this.up=2;this.vy=cell*10}}else this.up=0;
+    let goal=this.held?1.09:this.down?.6:this.state=='dizzy'?.9:1,soft=false;
+    const yawning=T-this.yawn;if(yawning>0&&yawning<1.3&&!this.down)goal+=.09*Math.sin(yawning/1.3*Math.PI);
+    if(!this.down)goal+=.04*Math.sin(T*2.1+(this.nr??5))*this.z;
+    if(rubbing)goal=mode=='fluff'?.97:.95-this.joy*.12;
+    this.vsy+=((goal-this.sy)*(soft?90:430)-this.vsy*(soft?13:15))*dt;this.sy=clamp(this.sy+this.vsy*dt,.28,1.45);
+    let lg=(this.left?-1:1)*(1.3*this.z+(this.z>.25&&this.z<.75&&goalZ==1?Math.max(0,Math.sin(this.z*26))*1.5:0))*(1-clamp(this.k,0,1));if(this.state=='dizzy')lg=Math.sin(T*6)*2.4;if(this.state=='tense')this.vlean+=Math.sin(T*70)*420*dt;if(this.state=='shake')this.vlean+=Math.sin(T*48)*520*dt;
+    this.vlean+=((lg-this.lean)*190-this.vlean*10)*dt;this.lean=clamp(this.lean+this.vlean*dt,-4.5,4.5);
+    this.vswing+=(-this.swing*150-this.vswing*(this.asleep?3.5:7))*dt;this.swing=clamp(this.swing+this.vswing*dt,-5,5);
+    this.follow(dt);
+    if(!this.held&&(this.y>0||this.vy>0)){const e=edge();this.pos+=(clamp(this.pos,-e,e)-this.pos)*Math.min(1,dt*9);this.vy-=cell*150*dt;this.y+=this.vy*dt;if(this.y<=0){this.y=0;this.vsy-=Math.min(-this.vy/cell*.13,4);this.vy=0;if(this.state=='dizzy'||this.fell>cell*6)dust(this);const hard=this.fell>cell*16;this.fell=0;if(hard&&this.z>.3){this.y=0;this.startle()}}}
+    const want=this.state=='tense'?1.08:this.state?0:clamp((this.joy-.12)/.88,0,1);this.fl=(this.fl||0)+(want-(this.fl||0))*Math.min(1,dt*12);
+    this.blink-=dt;if(this.blink<-.12)this.blink=rnd(2,5)}
+  // chicks run after mama, unless they are busy
+  follow(dt){
+    if(this.kind=='mama')return;const m=ducks[2],i=this.nr,e=edge(),near=night?[14.5,10]:[18.5,13.5],room=m.pos-near[0]-near[1]>-e,goal=clamp(room?m.pos-near[0]-near[1]*i:m.pos+near[0]+near[1]*i,-e,e),d=goal-this.pos;
+    // woken by the cold: mama is gone
+    if(this.z>.5&&!m.held&&m.y==0&&Math.abs(d)>5){if((this.alone+=dt)>1.4+i*.5)this.drowsy=T+1}else this.alone=0;
+    if(this.z>.5||m.held||m.y>0||this.state||this.held||this.down||this.y>0||this.joy>.1||Math.abs(this.k)>.02){this.runs=0;return}
+    if(this.runs?Math.abs(d)<.4:Math.abs(d)<3){if(this.runs){this.runs=0;this.vlean+=this.left?-14:14;this.left=m.pos<this.pos}else if(Math.abs(m.pos-this.pos)>8)this.left=m.pos<this.pos;return}
+    const v=clamp(Math.abs(d)*1.5,11,34)*(1-this.z*1.3);if(!this.runs)this.vlean-=Math.sign(d)*12;this.runs=1;this.left=d<0;this.pos+=Math.sign(d)*Math.min(v*dt,Math.abs(d));this.steps+=dt*v*.45}
+  draw(){
+    const r=this.rows.map(a=>[...a]),e=this.ex,yawning=T-this.yawn>0&&T-this.yawn<1.3&&this.state!='roll',tuck=this.held?0:clamp((this.z-.4)*5,0,1),eyes=this.state=='dizzy'?'swirl':yawning?'line':this.z>.72?(this.joy>.1?'happy':'line'):this.z>.28&&this.joy<=.1?'half':this.state=='shake'||this.joy>.1||this.down||T-this.lastClick<.6?'happy':this.blink<0?'line':'open';
+    if(eyes!='open'){r[3][e]=r[4][e]='w'}
+    if(eyes=='half')r[4][e]='e';
+    if(yawning){for(let x=0;x<this.w;x++)if(r[3][x]=='b'){r[2][x]='b';r[3][x]='m';r[4][x]='m';r[5][x]='d'}}
+    if(eyes=='happy'){r[3][e]='e';r[4][e-1]=r[4][e+1]='e'}
+    if(eyes=='line')for(let x=e-1;x<=e+1;x++)r[4][x]='e';
+    if(eyes=='swirl'){const ring=[[-1,2],[0,2],[1,2],[1,3],[1,4],[0,4],[-1,4],[-1,3]],k=Math.floor(T*13);for(let i=0;i<5;i++){const p=ring[(k+i)%8];r[p[1]][e+p[0]]='e'}}
+    if(this.joy>.25){for(const x of[e-1,e])r[5][x]='r';if(this.joy>.55){r[5][e-2]='r';r[5][e+1]='r'}}
+    r.length-=this.state=='dizzy'?(this.kind=='mama'?2:1):Math.round(tuck*(this.kind=='mama'?2:1));
+    const air=this.held||this.fell>0;
+    if(air&&!this.asleep&&Math.abs(this.k)<.3&&Math.floor(T*11)%2){ // wings up
+      if(this.kind=='mama')for(let y=9;y<=12;y++)r[y]=r[y].map(c=>c=='s'?'w':c);
+      for(const[y,a,b]of this.kind=='mama'?[[3,3,3],[4,3,4],[5,3,5],[6,4,6],[7,5,7],[8,5,8],[9,5,9]]:[[4,0,1],[5,0,2],[6,1,3],[7,2,4]]){const put=(x,c)=>{r[y][x]=c;((r.wing??={})[y]??={})[x]=c};for(let x=a;x<=b;x++)put(x,'s');if(a)put(a-1,'o');if(y<(this.kind=='mama'?7:6))put(b+1,'o')}}
+    if(this.runs&&r[11]&&Math.floor(this.steps)%2)r[11]=[...'..bb...bb...'];
+    if(this.cover&&this.state!='roll'){r.unshift(Array(this.w).fill('.'));const n=Math.ceil(this.cover*3);for(let x=0;x<this.w;x++){const y=r.findIndex(a=>a[x]!='.');if(y<1||'bd'.includes(r[y][x])||y>r.length-4)continue;r[y-1][x]='n';for(let i=0;i<n;i++)if(r[y+i]&&!'ebd.'.includes(r[y+i][x]))r[y+i][x]=i==n-1?'i':'n'}}
+    let S={rows:r,w:this.w,mid:this.w/2};
+    if(this.state=='roll'||Math.abs(this.k)>.012||Math.abs(this.kh)>.012||this.kick>.05)S=tipped(this.kind,r,this.k,this.kh,this.ph,this.kick,tuck);
+    const mid=this.left?S.w-S.mid:S.mid,R=S.rows,n=R.length,sx=1+(1-this.sy)*(this.sy<1?.75:.5),ch=cell*this.sy,cw=cell*sx,base=floor()-this.y;
+    // shadow
+    g.fillStyle='#0000001c';const sw=this.w*cw*.62*(1-clamp(this.y/300,0,.5));g.fillRect(this.x-sw/2,floor()-2,sw,3);
+    for(let y=0;y<n;y++){const up=(n-y)/n,top=base-(n-y)*ch,off=this.lean*Math.pow(up,1.5)*cell*Math.min(1,this.sy+.1)+this.swing*Math.pow(1-up,1.3)*cell;
+      for(let x=0;x<S.w;x++){const c=R[y][this.left?S.w-1-x:x];if(c=='.')continue;g.fillStyle=COL[this.kind][c]||EXTRA[c];
+        const a=Math.round(this.x+(x-mid)*cw+off),b=Math.round(this.x+(x+1-mid)*cw+off),t=Math.round(top),u=Math.round(top+ch);g.fillRect(a,t,b-a,u-t)}}
+    if(this.state=='dizzy')for(let i=0;i<4;i++){const a=T*5+i*Math.PI/2,hx=this.x+(this.left?-1:1)*(e-this.w/2)*cw+this.lean*cell;
+      pix(STAR,hx+Math.cos(a)*cell*5.5,base-n*ch-cell*1.2+Math.sin(a)*cell*1.3,cell*.42,'#F4B92E')}}
+}
+let P=[];
+const head=d=>[d.x+(d.left?-1:1)*(d.ex-d.w/2)*cell*(1-2*clamp(d.k,0,1))+d.lean*cell,floor()-d.y-d.h*cell*d.sy];
+function burst(d,n){const[x,y]=head(d);for(let i=0;i<n;i++)P.push({x:x+rnd(-3,3)*cell,y:y+cell,vx:rnd(-1,1)*cell*2,vy:-rnd(7,11)*cell,t:0,life:rnd(1,1.5),s:cell*rnd(.38,.62),k:'h',p:rnd(0,6)})}
+function big(d){const[x]=head(d);P.push({x:d.x,y:floor()-d.h*cell*1.3,vx:0,vy:-cell*2.4,t:0,life:2,s:cell*1.5,k:'h',p:0,big:1});
+  for(let i=0;i<8;i++){const a=Math.PI*(1+i/7);P.push({x:d.x,y:floor()-cell*4,vx:Math.cos(a)*cell*15,vy:Math.sin(a)*cell*13,t:0,life:1.1,s:cell*.42,k:'h',p:i})}}
+const FEATHER=['..w','.ww','ws.','s..'];
+function feathers(d){for(let i=0;i<14;i++){const a=rnd(-Math.PI,0);P.push({x:d.x+Math.cos(a)*cell*6,y:floor()-d.h*cell*.55+Math.sin(a)*cell*5,vx:Math.cos(a)*cell*rnd(14,30),vy:Math.sin(a)*cell*rnd(14,30),t:0,life:rnd(1.6,2.6),s:cell*rnd(.5,.75),k:'f',p:rnd(0,6),kind:d.kind,flip:Math.random()<.5})}}
+function dust(d){for(let i=0;i<8;i++)P.push({x:d.x+rnd(-4,4)*cell,y:floor()-3,vx:(i<4?-1:1)*rnd(6,14)*cell,vy:-rnd(1,4)*cell,t:0,life:.45,s:cell*.7,k:'d',p:0})}
+function pix(a,x,y,s,c){g.fillStyle=c;const n=a[0].length;a.forEach((r,j)=>[...r].forEach((k,i)=>{if(k!='.'){const l=Math.round(x+(i-n/2)*s),t=Math.round(y+(j-a.length/2)*s);g.fillRect(l,t,Math.round(x+(i+1-n/2)*s)-l,Math.round(y+(j+1-a.length/2)*s)-t)}}))}
+function feather(p,s){const flip=(Math.sin(p.t*4+p.p)>0)!=p.flip;FEATHER.forEach((a,j)=>[...a].forEach((c,i)=>{if(c=='.')return;g.fillStyle=COL[p.kind][c];g.fillRect(Math.round(p.x+(flip?2-i:i)*s),Math.round(p.y+j*s),Math.ceil(s),Math.ceil(s))}))}
+let ac,buf={};async function wake(){if(ac||!sound||!Object.keys(SND).length)return;ac=new AudioContext();
+  for(const k in SND){const b=Uint8Array.from(atob(SND[k]),c=>c.charCodeAt(0));ac.decodeAudioData(b.buffer).then(a=>buf[k]=a)}}
+function quack(d,rate){if(!sound||!ac)return;const b=buf[(d.kind=='mama'?'quack':'peep')+(1+Math.floor(Math.random()*2))];if(!b)return;
+  const s=ac.createBufferSource(),v=ac.createGain();s.buffer=b;s.playbackRate.value=rate;v.gain.value=.3;s.connect(v).connect(ac.destination);s.start()}
+const half=()=>W/2-20,HW=()=>half()/cell,edge=()=>HW()-7,floor=()=>H-96;
+let ducks=[new Duck('chick',-52),new Duck('chick',-38.5),new Duck('mama',-20)];ducks[0].nr=1;ducks[1].nr=0;
+function arrange(){const k=Math.min(1,HW()/74);ducks.forEach((d,i)=>d.pos=[-52,-38.5,-20][i]*k)}
+// ---- snow: one column per pixel, heights in pixels
+let snow=[],balls=[],shots=[],Q=[],flakes=[];
+const limit=(i,n)=>(3.1+.7*Math.sin(i*.13)+.5*Math.sin(i*.31+1))*Math.min(1,Math.max((i-3)/5,0),Math.max((n-4-i)/5,0));
+function freshSnow(){const n=Math.floor(HW()*2);snow=Array.from({length:n},(_,i)=>limit(i,n))}
+const col=p=>Math.floor(p+HW());
+const depth=p=>snow[col(p)]||0;
+function take(p,reach,to=0){let sum=0;for(let i=col(p-reach);i<=col(p+reach);i++)if(snow[i]>to){sum+=snow[i]-to;snow[i]=to}return sum}
+const X=p=>W/2+p*cell,Yy=y=>floor()-y*cell;
+function puff(p,y,n,v=1){for(let i=0;i<n;i++)Q.push({p:p+rnd(-1,1),y:y+rnd(0,1.5),vx:rnd(-16,16)*v,vy:rnd(8,30)*v,t:0,life:rnd(.4,.8),s:Math.random()<.35?1.4:.8})}
+// ---- balls. `on` is the one below in a stack
+class Ball{constructor(p,a){Object.assign(this,{p,y:0,area:a,r:Math.sqrt(a/Math.PI),vx:0,vy:0,rot:0,sq:1,vsq:0,ox:0,oy:0,lean:0,vlean:0,held:false,done:0,hop:-9})}
+  get above(){return balls.find(b=>b.on==this)}
+  get root(){return this.on?this.on.root:this}
+  get chain(){const c=[this];let b=this;while(b=b.above)c.push(b);return c}
+  get top(){return this.y+2*this.r}
+  get level(){return this.on?this.on.level+1:0}
+  grow(p){if(this.above)return;const s=take(p,Math.max(1.2,this.r*.75));if(!s)return;const was=Math.round(this.r*2);this.area=Math.min(this.area+s,Math.PI*36);this.r=Math.sqrt(this.area/Math.PI);
+    if(Math.round(this.r*2)>was)this.vsq+=1.6;if(Math.random()<.3)puff(p,0,1,.5)}
+}
+const size=b=>b.r>=2.2;
+// where a ball would end up when let go
+function seat(b){const n=b.chain.length;if(!size(b))return;
+  return balls.filter(t=>t!=b&&!b.chain.includes(t)&&!t.root.held&&!t.above&&size(t)&&t.level+1+n<=3&&t.root.y<1&&Math.abs(b.p-t.p)<(t.r+b.r)*.75&&b.y>t.y+t.r*.4)
+    .sort((a,c)=>Math.abs(a.p-b.p)-Math.abs(c.p-b.p))[0]}
+function put(b,t){b.ox=b.p-t.p;b.oy=b.y-t.top;b.on=t;b.vx=b.vy=0;const r=t.root;r.vlean+=clamp(b.ox,-3,3)*5+rnd(-3,3);t.vsq-=3;b.vsq-=3;puff(t.p,t.top,7,.7);
+  if(r.chain.length==3&&!r.done){r.done=T;r.cheered=false}}
+function splat(b,p,y){puff(p,y,10+b.r*6,1+b.r*.1);balls.forEach(c=>{if(c.on==b)c.on=null});balls=balls.filter(c=>c!=b)}
+function stepBall(b,dt){
+  b.vsq+=((b.held&&b.y>.5?1.05:1)-b.sq)*420*dt-b.vsq*15*dt;b.sq=clamp(b.sq+b.vsq*dt,.6,1.3);
+  b.vlean+=(-b.lean*120-b.vlean*5)*dt;b.lean=clamp(b.lean+b.vlean*dt,-2.5,2.5);
+  if(b.on){const k=Math.exp(-dt*16);b.ox*=k;b.oy*=k;b.p=b.on.p+b.ox;b.y=b.on.top+b.oy;return}
+  const was=b.p;
+  if(b.held){ // heavy ones follow slower
+    const k=1-Math.exp(-dt*(34/(1+b.r*.28))),gx=clamp(b.tx,-HW()-4,HW()+4),low=b.ty<1.6&&Math.abs(b.p)<HW()-1,gy=low?0:Math.max(b.ty,Math.abs(b.p)<HW()?0:-20);
+    b.p+=(low?clamp(gx,-HW()+b.r,HW()-b.r)-b.p:gx-b.p)*k;b.y+=(gy-b.y)*k;if(b.y<.05)b.y=0;b.vlean-=(b.p-was)*9}
+  else{ // flies, falls, rolls
+    const t=b.y>0&&b.vy<=0&&Math.hypot(b.vx,b.vy)<150?seat(b):null;
+    if(t&&Math.abs(b.vx)<45){b.p+=(t.p-b.p)*Math.min(1,dt*12);b.vx*=1-8*dt}
+    b.p+=b.vx*dt;const over=Math.abs(b.p)<HW();
+    if(b.y>0||b.vy>0||!over){b.vy-=150*dt;b.y+=b.vy*dt;
+      if(t&&b.y<=t.top)return put(b,t);
+      if(b.y<=0&&over&&b.y>-4){const hard=Math.hypot(b.vx*.7,b.vy);b.y=0;
+        if(b.r<2.7&&hard>52){const n=b.area;for(let i=-4;i<=4;i++){const c=col(b.p+i);if(c>=4&&c<snow.length-4)snow[c]=Math.min(snow[c]+n/12*(1-Math.abs(i)/6),4.2)}return splat(b,b.p,0)}
+        if(hard>75&&b.above){ // a stack falls apart
+          b.chain.slice(1).forEach((c,i)=>{c.on=null;c.vx=b.vx*.4+(i?-22:22);c.vy=18});b.done=0}
+        if(hard>20)puff(b.p,0,5+b.r*2);b.vsq-=Math.min(hard*.06,5);b.vy=hard>45?hard*.16:0}
+      if(b.y<-40){const c=b.chain;balls=balls.filter(a=>!c.includes(a));return}}
+    else b.vx*=1-Math.min(1,dt*(2.2+b.r*.3)),Math.abs(b.vx)<1.5&&(b.vx=0)
+    // hits a duck
+    if(Math.hypot(b.vx,b.vy)>28&&!b.above)for(const d of ducks)if(d!=b.by&&!d.held&&Math.abs(d.pos-b.p)<d.w/2+b.r*.6&&b.y<d.y/cell+d.h&&b.y+2*b.r>d.y/cell+2){hitDuck(d,b.r,Math.sign(b.vx));return splat(b,b.p,b.y+b.r)}}
+  const moved=b.p-was;
+  if(b.y<.3){b.rot+=moved/Math.max(b.r,1);if(Math.abs(moved)>.004)b.grow(b.p);
+    if(Math.abs(moved)>.01)for(const d of ducks)if(T-b.hop>.9&&!d.held&&d.y<1&&b.r>1.5&&Math.abs(d.pos-b.p)<b.r+d.w*.3){b.hop=T;d.vy=cell*(20+b.r*2);d.vsy+=5;quack(d,1.15)}
+    for(const o of balls)if(o!=b&&!o.on&&!o.held&&!o.above&&o.y<1&&!b.above){const gap=b.r+o.r+.5-Math.abs(o.p-b.p);if(gap>0&&Math.abs(moved)>.004){const s=Math.sign(o.p-b.p)||1;o.p+=s*gap;o.rot+=s*gap/o.r;o.grow(o.p)}}}}
+function hitDuck(d,r,dir){d.cover=clamp(r/4,.25,1);d.coverT=T;d.vsy-=6;d.vlean+=(dir||1)*(22+r*4);d.vy=cell*13;d.y=Math.max(d.y,.1);quack(d,1.3);d.lastClick=T;
+  if(T-(hitDuck.last||-9)>3){hitDuck.last=T;d.revenge=T+1.55}}
+function throwAt(d){const to=ducks.filter(o=>o!=d&&!o.held);if(!to.length)return;const o=to[Math.floor(Math.random()*to.length)];d.left=o.pos<d.pos;d.vlean+=d.left?-16:16;shots.push({from:d.pos,y:d.h*.6,d,o,t:0})}
+function stepDuck(d,dt){
+  d.step(dt);
+  if(d.y<1&&!d.held)take(d.pos,d.w*.34,1);
+  if(d.cover&&T-d.coverT>1.0&&T-d.coverT<1.45){d.vlean+=Math.sin(T*52)*620*dt;if(Math.random()<dt*50)puff(d.pos+rnd(-4,4),d.y/cell+d.h*.8,2,1.1)}
+  if(d.cover&&T-d.coverT>1.45)d.cover=0;
+  if(d.revenge&&T>d.revenge){d.revenge=0;if(!d.held)throwAt(d)}
+  if(d.cheer>T){d.joy=Math.max(d.joy,.3);if(d.y<=0&&!d.held){d.vy=cell*rnd(13,18);d.y=.1}}
+  const b=grabbed||balls.find(b=>Math.abs(b.vx)>5);if(b&&!d.runs&&!d.held&&Math.abs(b.p-d.pos)>4&&!d.cover)d.left=b.p<d.pos}
+function stepSnow(dt){const n=snow.length;const g=dt*limitRate;for(let i=0;i<n;i++){const l=limit(i,n);if(snow[i]<l)snow[i]=Math.min(l,snow[i]+g)}
+  // settles into gentle slopes
+  for(let i=1;i<n-1;i++){const m=(snow[i-1]+snow[i+1])/2;if(snow[i]>m+1.2)snow[i]-=dt*4}}
+const limitRate=3.2/75;
+function update(dt){T+=dt;demo&&demo(dt);ducks.forEach(d=>stepDuck(d,dt));[...balls].forEach(b=>!b.on&&stepBall(b,dt));
+  [1,2].forEach(l=>balls.filter(b=>b.on&&b.level==l).forEach(b=>stepBall(b,dt)));stepSnow(dt);
+  for(const b of balls)if(b.done){if(b.on||b.chain.length<3)b.done=0;else if(!b.cheered&&T-b.done>1.05){b.cheered=true;b.vlean+=8;ducks.forEach((d,i)=>{d.cheer=T+2.2+i*.2;setTimeout(()=>quack(d,1.1),i*160);burst(d,2)});big({x:X(b.p),h:30,w:1,ex:.5,lean:0,y:0,sy:1,k:0})}}
+  shots=shots.filter(s=>{s.t+=dt/.8;if(s.t<1)return true;if(!s.o.held){puff(s.o.pos,s.o.h*.7,12);s.o.cover=.25;s.o.coverT=T;s.o.vsy-=5;s.o.vy=cell*13;s.o.y=Math.max(s.o.y,.1);s.o.lastClick=T;quack(s.o,1.2)}return false});
+  Q=Q.filter(q=>{q.t+=dt;q.vy-=90*dt;q.p+=q.vx*dt;q.y+=q.vy*dt;return q.t<q.life});
+  while(flakes.length<34)flakes.push({x:rnd(0,1),y:rnd(0,1),v:rnd(.05,.11),f:rnd(0,6),b:Math.random()<.4});
+  for(const f of flakes){f.y+=f.v*dt;if(f.y>1)f.y=-.02,f.x=rnd(0,1)}
+  P=P.filter(p=>(p.t+=dt)<p.life);for(const p of P){p.x+=(p.vx+(p.k=='h'&&!p.big?Math.sin(p.t*5+p.p)*cell*2:0))*dt;p.y+=p.vy*dt;p.vx*=1-2*dt;if(p.k=='h')p.vy*=1-.7*dt}}
+// ---- drawing
+const ICE={o:'#9DB3CC',s:'#DCE8F4',w:'#FFFFFF'};
+function cells(p,y,list,sq=1,base=0){for(const[a,b,c]of list){g.fillStyle=c;const x0=Math.round(X(p+a-.5)),x1=Math.round(X(p+a+.5)),h=base+(y+b-base)*sq,y0=Math.round(Yy(h+sq)),y1=Math.round(Yy(h));g.fillRect(x0,y0,x1-x0,y1-y0)}}
+function ballCells(r,rot){const R=Math.max(1,Math.round(r*2)/2),n=Math.ceil(R),out=[];for(let y=-n;y<=n;y++)for(let x=-n;x<=n;x++){const d=Math.hypot(x,y);if(d>R+.3)continue;let c=d>R-.75?(R>1.9?'o':x-y>1?'s':'w'):x-y>R*.55||-y>R*.45?'s':'w';
+    if(c=='w'&&R>2)for(let i=0;i<3;i++){const a=i*2.1-rot,q=R*(.35+.13*i);if(Math.hypot(x-Math.cos(a)*q,y-Math.sin(a)*q)<.62)c='s'}out.push([x,y+n,ICE[c]])}return out}
+const sway=b=>{const r=b.root;return r.lean*(b.level?b.level*.9:0)};
+function drawBall(b){const p=b.p+sway(b);if(!b.on){const k=1-clamp(b.y/60,0,.6);if(b.y>-1&&Math.abs(b.p)<HW()){g.fillStyle='#4a6a9022';g.fillRect(X(b.p)-b.r*k*cell,floor()-2,2*b.r*k*cell,3)}}
+  cells(p,b.y,ballCells(b.r,b.rot),b.sq,b.y)}
+function decorate(root){const[a,m,h]=root.chain,t=T-root.done,drop=(at,from)=>{const u=clamp((t-at)/.28,0,1);return u<=0?null:from*(1-u*u)};
+  const P0=b=>b.p+sway(b),mid=b=>b.y+Math.ceil(Math.max(1,Math.round(b.r*2)/2)),K='#2F2B33';let y;
+  const hp=P0(h),hr=Math.round(h.r),hc=mid(h);
+  if((y=drop(.1,4))!=null)cells(hp,hc+y,[[-1,1,K],[1,1,K]]);
+  if((y=drop(.3,0))!=null)cells(hp,hc,[[0,-1,'#F58A2C'],[1,-1,'#F58A2C'],[2,-1,'#F58A2C']]);
+  if(drop(.42,0)!=null)cells(P0(m),mid(m),[[0,1,K],[0,-2+(m.r<3?1:0),K]]);
+  if(t>.52){const n=Math.round(4*clamp((t-.52)/.15,0,1)),w=Math.ceil(m.r),l=[];for(let i=0;i<n;i++)l.push([w+i,i,'#744521'],[-w-i,i,'#744521']);cells(P0(m),mid(m),l)}
+  if((y=drop(.72,16))!=null){const l=[];for(let x=-hr;x<=hr;x++)l.push([x,0,'#B8323B'],[x,1,'#D8434E']);for(let x=-hr+1;x<hr;x++)l.push([x,2,'#D8434E']);l.push([0,3,'#FFF8EC']);cells(hp,h.y+2*Math.ceil(Math.round(h.r*2)/2)+y,l)}}
+function drawSnow(){const n=snow.length,x0=-HW();for(let i=0;i<n;i++){let h=snow[i];const c=x0+i+.5;
+    if(bump!=null&&h>.6)h+=1.5*Math.max(0,1-Math.abs(c-bump)/3.2);
+    h=Math.round(h*2)/2;if(h<.5)continue;const a=Math.round(X(c-.5)),b=Math.round(X(c+.5)),t=Math.round(Yy(h)),u=floor()+cell;g.fillStyle='#FFFFFF';g.fillRect(a,t,b-a,u-t);g.fillStyle='#D3E1F0';g.fillRect(a,Math.round(u-cell*.5),b-a,Math.ceil(cell*.5))}}
+function scene(){const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#8fb0d3');sky.addColorStop(1,'#cfdeec');g.fillStyle=sky;g.fillRect(0,0,W,H);
+  g.fillStyle='#ffffffd0';for(const f of flakes){const s=f.b?4:3;g.fillRect(Math.round(((f.x+Math.sin(T*.8+f.f)*.012+1)%1)*W),Math.round(f.y*H),s,s)}
+  const f=floor(),x=20,w=W-40;g.fillStyle='#fff';g.beginPath();g.roundRect(x,f,w,H,[14,14,0,0]);g.fill();
+  ['#ff5f57','#febc2e','#28c840'].forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.arc(x+20+i*20,f+24,6,0,7);g.fill()});
+  g.fillStyle='#e9e9ec';g.fillRect(x,f+44,w,1);g.fillRect(x+20,f+60,w*.5,8);g.fillRect(x+20,f+77,w*.36,8)}
+function draw(){scene();
+  for(const b of balls)if(!b.root.held)drawBall(b);for(const b of balls)if(b.done&&!b.held)decorate(b);
+  [...ducks].sort((a,b)=>a.held-b.held).forEach(d=>d.draw());drawSnow();
+  const s=grabbed&&grabbed.y>.5&&seat(grabbed);
+  if(s){g.globalAlpha=.45+.15*Math.sin(T*7);cells(s.p+sway(s),s.top,ballCells(grabbed.r,0).filter(c=>c[2]==ICE.o).map(c=>[c[0],c[1],'#3B6FB5']));g.globalAlpha=1}
+  if(grabbed){grabbed.chain.forEach(drawBall);if(grabbed.done)decorate(grabbed)}
+  for(const s of shots){const t=s.t,p=s.from+(s.o.pos-s.from)*t,y=s.y+(s.o.h*.7-s.y)*t+4*22*t*(1-t);cells(p,y,ballCells(1.5,T*9))}
+  for(const q of Q){g.globalAlpha=q.t/q.life>.6?(1-q.t/q.life)/.4:1;g.fillStyle='#fff';g.fillRect(X(q.p),Yy(q.y),q.s*cell,q.s*cell)}
+  for(const p of P){const q=p.t/p.life;g.globalAlpha=q>.65?(1-q)/.35:1;const s=p.s*(p.t<.22?p.t/.22:1);p.k=='h'?pix(HEART,p.x,p.y,s,'#EC5F78'):(g.fillStyle='#ffffffcc',g.fillRect(p.x,p.y,s,s))}g.globalAlpha=1;
+  if(hand){g.save();g.translate(hand[0],hand[1]);g.beginPath();[[0,0],[0,19],[4.5,15],[8,22],[11,20.5],[7.7,13.6],[13.5,13]].forEach(q=>g.lineTo(...q));g.closePath();g.fillStyle='#111';g.strokeStyle='#fff';g.lineWidth=3;g.stroke();g.fill();g.restore()}}
+// ---- pointer
+let last,lastT,held,from,grabbed,bump=null,trail=[];const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const P2=(x,y)=>[(x-W/2)/cell,(floor()-y)/cell];
+const findDuck=(x,y)=>[...ducks].reverse().find(d=>d.hit(x,y)&&y<floor()-cell*3);
+const findBall=(x,y)=>{const[p,h]=P2(x,y);return[...balls].reverse().find(b=>Math.hypot(b.p+sway(b)-p,b.y+b.r+.5-h)<b.r+1.3)};
+const onSnow=(x,y)=>{const[p,h]=P2(x,y);return h>-3.5&&h<depth(p)+3&&depth(p)>.6};
+function moved(x,y){const dx=last?x-last[0]:0,[p,h]=P2(x,y);trail.push([T,p,h]);trail=trail.filter(t=>T-t[0]<.09);bump=null;
+  if(held){if(!held.held&&Math.hypot(x-from[0],y-from[1])>5)held.grab(from[0]-held.x,floor()-held.y-from[1]);if(held.held)held.carry(x,y,dx)}
+  else if(grabbed){grabbed.tx=p-grabbed.gx;grabbed.ty=h-grabbed.gy;if(Math.hypot(x-from[0],y-from[1])>5)grabbed.pulled=true}
+  else{const d=findDuck(x,y);if(d&&last)d.rub(dx,clamp(T-lastT,.008,.1));
+    if(!d&&last&&onSnow(x,y)){const v=Math.abs(dx)/cell/Math.max(T-lastT,.008);if(v>150){const n=Math.ceil(Math.abs(dx)/cell/2);for(let i=0;i<=n;i++){const q=p-dx/cell*i/n;if(take(q,2)>2)puff(q,1,2)}}else if(!findBall(x,y))bump=p}}
+  last=[x,y];lastT=T}
+function down(x,y){from=last=[x,y];trail=[];bump=null;const[p,h]=P2(x,y);let b=findBall(x,y);
+  if(!b&&(held=findDuck(x,y))){held.y>cell*4?held.grab(x-held.x,floor()-held.y-y):held.press();return}
+  if(!b&&onSnow(x,y)){b=new Ball(p,take(p,2.2)*.7+2);balls.push(b);b.vsq=5;b.fresh=true;puff(p,1,4,.6)}
+  if(!b)return;
+  b.was=b.on;if(b.fresh){b.gx=0;b.gy=h}else{b.gx=p-b.p;b.gy=h-b.y}
+  const r=b.root;if(r.done&&r!=b)b.lid=r;
+  grabbed=b;b.on=null;b.held=true;b.pulled=b.fresh;b.fresh=false;b.tx=b.p;b.ty=b.y;b.vx=b.vy=0;b.vsq+=2}
+function up(){if(held){held.release();held=null}
+  const b=grabbed;if(!b)return;grabbed=null;b.held=false;
+  if(!b.pulled){if(b.was){b.on=b.was;b.ox=b.p-b.was.p;b.oy=b.y-b.was.top;if(b.root.chain.length==3)b.root.done=b.root.done||T-9,b.root.cheered=true}
+    const r=b.root;if(r.done){r.vlean+=26;const d=ducks[Math.floor(Math.random()*3)];throwAt(d)}else b.vsq-=3;return}
+  const a=trail[0],z=trail[trail.length-1];if(a&&z&&z[0]-a[0]>.01&&T-z[0]<.08){b.vx=clamp((z[1]-a[1])/(z[0]-a[0]),-170,170)*.8;b.vy=clamp((z[2]-a[2])/(z[0]-a[0]),-120,140)*.8}
+  if(b.y<.3&&b.vy<40)b.vy=0;
+  const t=seat(b);if(t&&Math.abs(b.vx)<45&&b.vy<40){b.vx=0;b.vy=0;if(b.y<=t.top)put(b,t)}}
+cv.onpointermove=e=>{if(demo)return;const[x,y]=at(e);moved(x,y);cv.style.cursor=grabbed||held&&held.held?'grabbing':findBall(x,y)||onSnow(x,y)&&!findDuck(x,y)?'grab':findDuck(x,y)?'pointer':'default'};
+cv.onpointerdown=e=>{wake();stop();down(...at(e));if(held||grabbed)cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=cv.onpointercancel=()=>{if(!demo)up()};cv.onpointerleave=()=>{last=null;bump=null};
+// ---- shows how it goes: [seconds, x, height, pressed]
+let demo,hand;function stop(){if(demo){up();demo=hand=last=null;bump=null}}
+function reset(){stop();up();balls=[];shots=[];Q=[];P=[];freshSnow();arrange();ducks.forEach(d=>{d.cover=0;d.cheer=0;d.revenge=0})}
+function run(path){reset();let t=0,i=0,isDown=false;const k=Math.min(1,HW()/74);last=null;
+  demo=dt=>{t+=dt;while(i<path.length-1&&t>path[i+1][0])i++;const a=path[i],b=path[i+1];if(!b)return stop();
+    const u=(t-a[0])/(b[0]-a[0]),q=a[4]=='fast'?u:u*u*(3-2*u),p=(a[1]+(b[1]-a[1])*q)*k,h=a[2]+(b[2]-a[2])*q;hand=[X(p),Yy(h)];
+    if(a[3]&&!isDown){isDown=true;down(...hand)}moved(...hand);if(!a[3]&&isDown){isDown=false;up()}}}
+const DEMO={
+  roll:[[0,6,20,0],[.6,4,1,0],[.9,4,1,1],[3.6,44,1.5,1],[4,44,1.5,0],[4.8,50,22,0]],
+  toss:[[0,34,20,0],[.5,36,1,0],[.8,36,1,1],[1.5,31,1,1],[2.2,38,15,1],[2.6,42,15,1,'fast'],[2.78,24,23,0],[3.4,24,26,0],[6.4,26,28,0]],
+  man:[[0,0,20,0],[.5,0,1,0],[.7,0,1,1],[2.7,20,1,1],[2.9,20,1,0],[3.5,63,1,0],[3.7,63,1,1],[5.3,49.5,1,1],[6.5,21,20,1],[6.9,20.5,15,1],[7.0,20.5,15,0],[7.6,41,1,0],[7.8,41,1,1],[9,31.5,1,1],[9.6,34,24,1],[10.3,20.5,24,1],[10.7,20.5,20,1],[10.8,20.5,20,0],[11.5,38,30,0],[12,40,30,0]]};
+document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>{wake();run(DEMO[b.dataset.demo])});
+fresh.onclick=reset;snd.onclick=()=>{sound=!sound;snd.setAttribute('aria-pressed',sound);wake()};
+let real=false;size.onclick=()=>{real=!real;size.setAttribute('aria-pressed',real);fit(true)};
+let fitted=0;function fit(force){const r=cv.clientWidth||728,k=devicePixelRatio||1;W=r;cv.width=W*k;cv.height=H*k;g.setTransform(k,0,0,k,0,0);cell=real?3:clamp(W/150,2.5,5);if(force===true||fitted!=W){fitted=W;reset()}}
+new ResizeObserver(()=>fit()).observe(cv);fit();
+let prev;function loop(t){let dt=Math.min((t-(prev??t))/1000,.05);prev=t;while(dt>0){update(Math.min(dt,1/120));dt-=1/120}draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>
