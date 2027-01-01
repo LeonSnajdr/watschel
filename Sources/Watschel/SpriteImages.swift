@@ -6,6 +6,8 @@ enum SpriteImages {
     static let bread = image(Sprites.bread, ["o": 0x8A5A2B, "b": 0xD99A4E, "c": 0xFBE3B5])
     static let heart = image(Sprites.heart, ["h": 0xEC5F78])
     static let gift = image(Sprites.gift, ["r": 0xEC5F78, "p": 0xD9A066])
+    static let star = image(Sprites.star, ["y": 0xF4B92E])
+    static let exclamation = image(Sprites.exclamation, ["r": 0xE5484D])
     static let snore = image(Sprites.snore, ["z": 0x8FA3C7])
 
     /// Half points are whole pixels on Retina displays, so all sprite pixels get the same size.

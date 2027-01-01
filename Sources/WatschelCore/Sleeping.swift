@@ -97,7 +97,7 @@ extension World {
         }
         switch ducks[i].state {
         // Nobody falls asleep in the air.
-        case .held, .fall, .hop, .cheer, .push: goal = min(goal, before)
+        case .held, .fall, .hop, .cheer, .push, .dizzy: goal = min(goal, before)
         case .rest, .walk: break
         }
         let after = before + min(max(goal - before, -1.1 * elapsed), 0.3 * elapsed)

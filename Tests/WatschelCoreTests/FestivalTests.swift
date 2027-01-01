@@ -428,6 +428,10 @@ extension World {
             case 17: for duck in world.ducks { world.drop(duck.id) }
             case 18: world.nap(duck)
             case 19: world.call(toFloor: -1)
+            case 20...60: _ = world.press(duck)
+            case 61...120: world.release(duck)
+            case 121...160: for _ in 0..<20 { world.stroke(duck, by: .random(in: -20...20, using: &random), in: 0.03) }
+            case 161: world.isNight.toggle()
             default: break
             }
             let windows = hasWindow ? [WindowInfo(id: 1, frame: window)] : []

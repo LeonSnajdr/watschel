@@ -7,6 +7,10 @@ final class SpritePanel: NSPanel {
         var squash: CGFloat = 1
         var lean: CGFloat = 0
         var swing: CGFloat = 0
+        /// Angle of the stars around the head, nil without any.
+        var stars: CGFloat?
+        /// Where the head is, seen from the middle.
+        var head: CGFloat = 0
     }
 
     private struct Look: Equatable {
@@ -18,6 +22,7 @@ final class SpritePanel: NSPanel {
     }
 
     private let sprite = CALayer()
+    private var stars: [CALayer] = []
     private var shown: Look?
 
     /// - Parameter view: what reacts to the mouse. Without it the mouse goes straight through.
@@ -79,7 +84,33 @@ final class SpritePanel: NSPanel {
                 a: look.mirrored ? -wide : wide, b: 0,
                 c: (shape.lean - shape.swing) * look.pixel / size.height, d: shape.squash,
                 tx: shape.swing * look.pixel, ty: 0))
+        drawStars(look, size: size, feet: feet, wide: wide)
         CATransaction.commit()
+    }
+
+    private func drawStars(_ look: Look, size: CGSize, feet: CGPoint, wide: CGFloat) {
+        guard let angle = look.shape.stars else {
+            stars.forEach { $0.removeFromSuperlayer() }
+            stars = []
+            return
+        }
+        if stars.isEmpty {
+            stars = (0..<4).map { _ in
+                let star = CALayer()
+                star.contents = SpriteImages.star
+                star.magnificationFilter = .nearest
+                contentView?.layer?.addSublayer(star)
+                return star
+            }
+        }
+        let pixel = look.pixel
+        let x = feet.x + ((look.mirrored ? -1 : 1) * look.shape.head * wide + look.shape.lean) * pixel
+        let y = size.height * look.shape.squash + 1.2 * pixel
+        for (i, star) in stars.enumerated() {
+            let turn = angle + CGFloat(i) * .pi / 2
+            star.bounds.size = CGSize(width: 2.1 * pixel, height: 2.1 * pixel)
+            star.position = CGPoint(x: x + cos(turn) * 5.5 * pixel, y: y + sin(turn) * 1.3 * pixel)
+        }
     }
 }
 
@@ -111,6 +142,7 @@ final class ClickView: NSView {
 final class DuckView: NSView {
     private let duck: Int
     private unowned let model: AppModel
+    private var start = CGPoint.zero
     /// Mouse position relative to the feet while the button is down.
     private var grip = CGPoint.zero
     private var carried = false
@@ -119,6 +151,8 @@ final class DuckView: NSView {
         self.duck = duck
         self.model = model
         super.init(frame: .zero)
+        addTrackingArea(
+            NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
     @available(*, unavailable)
@@ -126,26 +160,34 @@ final class DuckView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// The model looks where the mouse is, and now it should do so more often.
+    override func mouseEntered(with event: NSEvent) { model.hurry() }
+
     override func mouseDown(with event: NSEvent) {
         // AppKit opens the context menu for control-click.
         if event.modifierFlags.contains(.control) { return super.mouseDown(with: event) }
         guard let feet = model.feet(duck) else { return }
         let mouse = NSEvent.mouseLocation
         grip = CGPoint(x: mouse.x - feet.x, y: mouse.y - feet.y)
-        carried = false
+        start = mouse
+        // In the air it is caught at once.
+        carried = !model.press(duck)
+        if carried { model.hold(duck, at: feet) }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        carried = true
         let mouse = NSEvent.mouseLocation
+        if hypot(mouse.x - start.x, mouse.y - start.y) > 5 { carried = true }
+        guard carried else { return }
         model.hold(duck, at: CGPoint(x: mouse.x - grip.x, y: mouse.y - grip.y))
     }
 
     override func mouseUp(with event: NSEvent) {
-        carried ? model.drop(duck) : model.pet(duck)
+        carried ? model.drop(duck) : model.release(duck)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        model.cancelPress()
         let menu = NSMenu()
         let duck = duck
         let model = model

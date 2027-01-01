@@ -56,13 +56,13 @@ extension World {
     /// Mama sits still and nobody is hungry.
     var isCarrying: Bool {
         guard mood == .cuddly, bread.isEmpty, ducks[0].body.platformID != nil, ducks[0].feel.lift == 0,
-            case .rest = ducks[0].state
+            ducks[0].feel.joy <= 0.7, case .rest = ducks[0].state
         else { return false }
         return true
     }
 
     /// Nobody climbs on somebody who still wobbles.
-    var canClimb: Bool { isCarrying && ducks[0].feel.isSettled }
+    var canClimb: Bool { isCarrying && ducks[0].feel.isSettled && !ducks[0].isTouched }
 
     /// The only way down from mama's back, also while still hopping there.
     mutating func getOff(_ i: Int) {

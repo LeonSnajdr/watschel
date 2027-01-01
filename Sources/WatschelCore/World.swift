@@ -20,6 +20,8 @@ public enum Event: Equatable, Sendable {
     case confetti(CGPoint)
     case heart(CGPoint)
     case snore(CGPoint)
+    /// An exclamation mark.
+    case startled(CGPoint)
 }
 
 /// The whole duck family. Knows nothing about AppKit: time and platforms go in, positions and events come out.
@@ -56,14 +58,16 @@ public struct World: Sendable {
             && ducks.allSatisfy { duck in
                 guard case .rest = duck.state else { return false }
                 let feel = duck.feel
-                return feel.isSettled && [0, 1].contains(feel.sleepiness) && feel.tuck == 1 && duck.yawn == nil
+                return feel.isSettled && !duck.isTouched && [0, 1].contains(feel.sleepiness) && feel.tuck == 1 && duck.yawn == nil
             }
     }
     /// Somebody is touched or still swings, which needs the smoothest pictures.
     public var isLively: Bool {
         ducks.contains { duck in
-            if case .held = duck.state { return true }
-            return !duck.feel.isSettled
+            switch duck.state {
+            case .held, .dizzy: return true
+            default: return duck.touch.isPressed || duck.feel.joy > 0 || !duck.feel.isSettled
+            }
         }
     }
     /// 1 is the normal size.
@@ -115,6 +119,7 @@ public struct World: Sendable {
     public mutating func hold(_ id: Int, x: CGFloat, y: CGFloat) {
         guard let i = index(id) else { return }
         ducks[i].state = .held
+        ducks[i].touch.isPressed = false
         ducks[i].onBack = false
         ducks[i].feel.lift = 0
         ducks[i].feel.liftSpeed = 0
@@ -175,6 +180,7 @@ public struct World: Sendable {
         build(dt, elapsed)
         for i in ducks.indices {
             ducks[i].time += elapsed
+            enjoy(i, elapsed)
             getSleepy(i, elapsed)
             move(i, dt, elapsed)
             settle(i, dt)
@@ -189,10 +195,10 @@ public struct World: Sendable {
     /// Nothing else is going on, so the duck may follow, eat, build or cheer.
     func isFree(_ i: Int) -> Bool {
         let duck = ducks[i]
-        guard duck.feel.sleepiness <= 0.5 else { return false }
+        guard duck.feel.sleepiness <= 0.5, !duck.isTouched else { return false }
         switch duck.state {
         case .rest, .walk, .cheer, .push: return true
-        case .held, .hop, .fall: return false
+        case .held, .hop, .fall, .dizzy: return false
         }
     }
 
@@ -208,7 +214,7 @@ public struct World: Sendable {
             ducks[i].body.fall(dt, platforms, maxSpeed: 170 * scale)
             if ducks[i].body.platformID != nil { set(i, .rest, .random(in: 0.5...1.5, using: &random)) }
             return
-        case .rest, .walk, .cheer, .push:
+        case .rest, .walk, .cheer, .push, .dizzy:
             break
         }
 
@@ -220,7 +226,10 @@ public struct World: Sendable {
         if ducks[i].onBack, !sitOnMama(i, platform) { return }
 
         switch ducks[i].state {
-        case .cheer where ducks[i].timer > 0 && !reducesMotion:
+        case .dizzy:
+            if ducks[i].timer <= 0 { set(i, .rest, 1) }
+            return
+        case .cheer where ducks[i].timer > 0 && !reducesMotion && !ducks[i].touch.isPressed && ducks[i].feel.joy <= 0.1:
             if ducks[i].feel.lift == 0 { ducks[i].feel.liftSpeed = 31 }
             return
         case .push:
@@ -250,15 +259,27 @@ public struct World: Sendable {
         if duck.time > duck.blinkBegan + 0.12 { ducks[i].blinkBegan = duck.time + .random(in: 2...5, using: &random) }
 
         var sits = false
-        if case .rest = duck.state { sits = duck.feel.lift == 0 }
+        switch duck.state {
+        case .rest: sits = duck.feel.lift == 0 && (duck.feel.sleepiness > 0.5 || !duck.isTouched)
+        case .dizzy: sits = duck.feel.lift == 0
+        default: break
+        }
         ducks[i].feel.tuck = min(max(duck.feel.tuck + (sits ? 8 : -8) * dt, 0), 1)
 
         guard !reducesMotion else { return ducks[i].feel.freeze() }
         var goal = Feel.Goal()
-        if let yawn = duck.yawn { goal.squash += 0.09 * sin(yawn * .pi) }
+        if duck.touch.isPressed {
+            goal.squash = 0.6
+        } else if case .dizzy = duck.state {
+            goal.squash = 0.9
+        } else if duck.isStroked {
+            goal.squash = 0.95 - 0.12 * duck.feel.joy
+        }
+        if let yawn = duck.yawn, !duck.touch.isPressed { goal.squash += 0.09 * sin(yawn * .pi) }
         let z = duck.feel.sleepiness
         let nods = duck.bed.isIn && z > 0.25 && z < 0.75
         goal.lean = (duck.facesLeft ? -1 : 1) * (1.3 * z + (nods ? max(0, sin(z * 26)) * 1.5 : 0))
+        if case .dizzy = duck.state { goal.lean = sin(duck.time * 6) * 2.4 }
         _ = ducks[i].feel.step(dt, to: goal)
     }
 
@@ -266,8 +287,7 @@ public struct World: Sendable {
     func head(_ i: Int) -> CGPoint {
         let duck = ducks[i]
         let pixel = duck.pixel * scale
-        // The middle of the head, seen from the middle of the sprite.
-        let side: CGFloat = duck.kind == .mama ? 3 : 1
+        let side = Sprites.headOffset(duck.kind)
         let height: CGFloat = duck.kind == .mama ? 17 : 12
         return CGPoint(
             x: duck.body.x + ((duck.facesLeft ? -side : side) + duck.feel.lean) * pixel,

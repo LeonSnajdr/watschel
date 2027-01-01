@@ -1,3 +1,8 @@
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
+import Foundation
+
 public enum Kind: Sendable {
     case mama, chick
 }
@@ -11,10 +16,14 @@ public struct Pose: Hashable, Sendable {
     }
     public enum Eyes: Hashable, Sendable {
         case open, half, closed, happy
+        /// A spiral that turns, 0 to 7.
+        case dizzy(Int)
     }
 
     public var legs = Legs.stand
     public var eyes = Eyes.open
+    /// Red cheeks: none, small or big.
+    public var blush = 0
     public var yawns = false
     public var flaps = false
 
@@ -31,7 +40,7 @@ public struct Pose: Hashable, Sendable {
 }
 
 /// Pixel art as rows of colour keys, facing right.
-/// Ducks: `.` clear, `w` body, `s` shade, `o` outline, `b` beak, `d` dark beak, `e` eye, `c` cheek, `m` mouth.
+/// Ducks: `.` clear, `w` body, `s` shade, `o` outline, `b` beak, `d` dark beak, `e` eye, `c` cheek, `r` red cheek, `m` mouth.
 public enum Sprites {
     public static func pixels(_ kind: Kind, _ pose: Pose) -> [[Character]] {
         let isMama = kind == .mama
@@ -49,7 +58,16 @@ public enum Sprites {
             rows[eyeY + 1][eyeX] = "w"
             rows[eyeY + 1][eyeX - 1] = "e"
             rows[eyeY + 1][eyeX + 1] = "e"
+        case .dizzy(let turn):
+            let ring = [(-1, 2), (0, 2), (1, 2), (1, 3), (1, 4), (0, 4), (-1, 4), (-1, 3)]
+            rows[eyeY][eyeX] = "w"
+            rows[eyeY + 1][eyeX] = "w"
+            for i in 0..<5 {
+                let (x, y) = ring[(turn + i) % 8]
+                rows[y][eyeX + x] = "e"
+            }
         }
+        if pose.blush > 0 { for x in pose.blush > 1 ? eyeX - 2...eyeX + 1 : eyeX - 1...eyeX { rows[eyeY + 2][x] = "r" } }
         if pose.yawns {
             for x in rows[eyeY].indices where rows[eyeY][x] == "b" {
                 rows[eyeY - 1][x] = "b"
@@ -82,6 +100,9 @@ public enum Sprites {
         }
         return rows
     }
+
+    /// The middle of the head, seen from the middle of the sprite.
+    public static func headOffset(_ kind: Kind) -> CGFloat { kind == .mama ? 3 : 1 }
 
     /// Left edge of the head.
     public static func headColumn(_ kind: Kind) -> Int { kind == .mama ? 9 : 2 }
@@ -120,7 +141,7 @@ public enum Sprites {
             kind == .mama
             ? ["w": 0xFFFAF0, "s": 0xDCCFB8, "o": 0x6B5140]
             : ["w": 0xFFD95A, "s": 0xEEB437, "o": 0x8A5A1E]
-        return body.merging(["b": 0xF58A2C, "d": 0xD66D17, "e": 0x33241C, "c": 0xF9B0A0, "m": 0xA8433F]) { first, _ in first }
+        return body.merging(["b": 0xF58A2C, "d": 0xD66D17, "e": 0x33241C, "c": 0xF9B0A0, "m": 0xA8433F, "r": 0xF0647A]) { first, _ in first }
     }
 
     public static let bread: [[Character]] = """
@@ -132,6 +153,22 @@ public enum Sprites {
         .occcco.
         .occcco.
         .oooooo.
+        """.split(separator: "\n").map(Array.init)
+
+    public static let star: [[Character]] = """
+        ..y..
+        ..y..
+        yyyyy
+        .yyy.
+        .y.y.
+        """.split(separator: "\n").map(Array.init)
+
+    public static let exclamation: [[Character]] = """
+        rr
+        rr
+        rr
+        ..
+        rr
         """.split(separator: "\n").map(Array.init)
 
     public static let heart: [[Character]] = """

@@ -56,6 +56,173 @@ extension World {
     }
 }
 
+extension World {
+    /// Moves the mouse back and forth on a duck, one sprite pixel per picture.
+    fileprivate mutating func rub(_ i: Int, _ seconds: Double, each: (World) -> Void = { _ in }) -> [Event] {
+        (0..<Int(seconds * 60)).flatMap { frame in
+            stroke(ducks[i].id, by: frame / 6 % 2 == 0 ? 3 : -3, in: 1.0 / 60)
+            let events = tick(1.0 / 60, platforms: floor)
+            each(self)
+            return events
+        }
+    }
+
+    fileprivate mutating func click(_ i: Int) -> [Event] {
+        #expect(press(ducks[i].id))
+        let events = run(0.06, rate: 60)
+        release(ducks[i].id)
+        return events + run(0.1, rate: 60)
+    }
+}
+
+private func isHeart(_ event: Event) -> Bool { if case .heart = event { true } else { false } }
+private func isQuack(_ event: Event) -> Bool { if case .quack = event { true } else { false } }
+
+@Suite struct TouchTests {
+    @Test func passingByIsNotStroking() {
+        var world = family(0)
+        for _ in 0..<30 {
+            world.stroke(world.ducks[0].id, by: 5, in: 1.0 / 60)
+            _ = world.tick(1.0 / 60, platforms: floor)
+        }
+        #expect(world.ducks[0].feel.joy == 0)
+    }
+
+    @Test func strokingMakesHappy() {
+        var world = family(0)
+        let events = world.rub(0, 2)
+        #expect(world.ducks[0].feel.joy > 0.3)
+        #expect(world.ducks[0].pose.blush > 0)
+        #expect(world.ducks[0].pose.eyes == .happy)
+        #expect(events.contains(where: isHeart))
+        #expect(!events.contains(where: isQuack))
+        world.run(3)
+        #expect(world.ducks[0].feel.joy == 0)
+    }
+
+    @Test func strokedDuckStandsStill() {
+        var world = family()
+        world.feed()
+        _ = world.rub(0, 0.6)
+        let x = world.ducks[0].body.x
+        _ = world.rub(0, 2)
+        #expect(world.ducks[0].body.x == x)
+    }
+
+    @Test func strokingNeverWakes() {
+        var world = family()
+        world.isNight = true
+        world.run(20)
+        let events = world.rub(0, 20) { #expect($0.ducks[0].isAsleep) }
+        #expect(!events.contains(where: isQuack))
+        #expect(world.ducks[0].pose.eyes == .happy)
+    }
+
+    @Test func threeTapsWakeTheFamily() {
+        var world = family()
+        world.isNight = true
+        world.run(20)
+        _ = world.click(0)
+        world.run(0.5)
+        #expect(!world.ducks[0].isAsleep)
+        world.run(12)
+        #expect(world.ducks[0].isAsleep, "one tap is not enough")
+        for _ in 0..<3 { _ = world.click(0) }
+        #expect(world.ducks[0].feel.sleepiness == 0)
+        world.run(5)
+        #expect(world.ducks.allSatisfy { $0.feel.sleepiness == 0 })
+        world.run(130)
+        #expect(world.ducks.allSatisfy { $0.isAsleep })
+    }
+
+    @Test func fiveQuickClicksMakeDizzy() {
+        var world = family(0)
+        var pitches: [Double] = []
+        for _ in 0..<5 {
+            for case .quack(_, let pitch) in world.click(0) { pitches.append(pitch) }
+        }
+        #expect(pitches == pitches.sorted() && pitches.first == 1 && pitches.last! > 1.4)
+        #expect(world.ducks[0].stars != nil)
+        world.run(3.5)
+        #expect(world.ducks[0].stars == nil)
+    }
+
+    @Test func slowClicksDoNot() {
+        var world = family(0)
+        for _ in 0..<8 {
+            _ = world.click(0)
+            world.run(0.6)
+        }
+        #expect(world.ducks[0].stars == nil)
+    }
+
+    @Test func chickLeavesMamasBackWhenSheHops() {
+        var world = family()
+        world.mood = .cuddly
+        world.run(60)
+        #expect(world.ducks[3].onBack)
+        _ = world.click(0)
+        #expect(!world.ducks[3].onBack)
+        world.run(20)
+        #expect(world.ducks[3].onBack)
+    }
+
+    @Test func findsTheDuckBelowTheMouse() {
+        let world = family(0)
+        let duck = world.ducks[0]
+        #expect(world.duck(at: CGPoint(x: duck.body.x + 20, y: 90)) == duck.id)
+        #expect(world.duck(at: CGPoint(x: duck.body.x + 40, y: 90)) == nil)
+        #expect(world.duck(at: CGPoint(x: duck.body.x, y: 130)) == nil)
+    }
+
+    @Test func lessMotion() {
+        var world = family(0)
+        world.reducesMotion = true
+        _ = world.rub(0, 2)
+        for _ in 0..<6 { _ = world.click(0) }
+        world.run(1) {
+            #expect($0.ducks[0].feel.squash == 1 && $0.ducks[0].feel.lean == 0 && $0.ducks[0].feel.lift == 0)
+        }
+    }
+
+    /// Whatever happens, nothing jumps.
+    @Test(arguments: 1...30 as ClosedRange<UInt64>) func everythingIsSmooth(seed: UInt64) {
+        var random = SeededRandom(state: seed)
+        var world = family(2, seed: seed)
+        var last = world.ducks
+        var held: Int?
+        for _ in 0..<(60 * 90) {
+            let i = Int.random(in: 0..<3, using: &random)
+            let id = world.ducks[i].id
+            switch Int.random(in: 0..<240, using: &random) {
+            case 0...3: _ = world.press(id)
+            case 4...9: for duck in world.ducks { world.release(duck.id) }
+            case 10: world.isNight.toggle()
+            case 11: world.startle(i)
+            case 12: held = held == nil ? i : nil
+            case 13: world.nap(id)
+            case 14: world.feed()
+            case 15...60: world.stroke(id, by: .random(in: -12...12, using: &random), in: 1.0 / 60)
+            default: break
+            }
+            if let held {
+                let duck = world.ducks[held]
+                world.hold(duck.id, x: min(duck.body.x + 1, 1400), y: min(duck.body.y + duck.feel.lift * duck.pixel + 2, 300))
+            } else {
+                for duck in world.ducks { world.drop(duck.id) }
+            }
+            _ = world.tick(1.0 / 60, platforms: floor)
+            for (old, new) in zip(last, world.ducks) {
+                #expect(abs(new.feel.squash - old.feel.squash) < 0.25)
+                #expect(abs(new.feel.lean - old.feel.lean) < 1.2)
+                let height = { (duck: Duck) in duck.body.y + duck.feel.lift * duck.pixel }
+                #expect(abs(height(new) - height(old)) < 12)
+            }
+            last = world.ducks
+        }
+    }
+}
+
 @Suite struct SleepTests {
     @Test func nightAndMorning() {
         var world = family()

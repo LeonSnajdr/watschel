@@ -11,6 +11,8 @@ public struct Duck: Identifiable, Sendable {
         case cheer
         /// Rolls a snowball, moved by `build`.
         case push
+        /// Clicked too often.
+        case dizzy
         case hop(from: CGPoint, platform: Int, x: CGFloat)
     }
 
@@ -34,6 +36,7 @@ public struct Duck: Identifiable, Sendable {
     var yawnBegan = -TimeInterval.infinity
     var blinkBegan: TimeInterval = 2
     var bed = Bed()
+    var touch = Touch()
 
     /// Side of a sprite pixel for ducks of normal size.
     public var pixel: CGFloat { kind == .mama ? 3 : 2.5 }
@@ -48,11 +51,17 @@ public struct Duck: Identifiable, Sendable {
     /// Added to `feel.squash`. Never keeps anybody busy.
     public var breath: CGFloat { 0.04 * sin(time * 2.1 + Double(id)) * feel.sleepiness }
 
+    /// Angle of the stars around a dizzy head.
+    public var stars: CGFloat? {
+        if case .dizzy = state { return (time * 5).truncatingRemainder(dividingBy: 2 * .pi) }
+        return nil
+    }
+
     public var pose: Pose {
-        var pose = Pose(eyes: eyes, yawns: yawn != nil)
+        var pose = Pose(eyes: eyes, blush: feel.joy > 0.55 ? 2 : feel.joy > 0.25 ? 1 : 0, yawns: yawn != nil)
         let hidden = Int((feel.tuck * CGFloat(Pose.feet(kind))).rounded())
         switch state {
-        case .rest: pose.legs = hidden == 0 ? .stand : .tucked(hidden)
+        case .rest, .dizzy: pose.legs = hidden == 0 ? .stand : .tucked(hidden)
         case .fall, .held, .hop: pose.flaps = !isAsleep
         case .cheer: pose.flaps = feel.liftSpeed > 0
         case .walk, .push: pose.legs = Int(steps / 0.2) % 2 == 0 ? .stand : .step
@@ -61,11 +70,13 @@ public struct Duck: Identifiable, Sendable {
     }
 
     private var eyes: Pose.Eyes {
+        if case .dizzy = state { return .dizzy(Int(time * 13) % 8) }
         if yawn != nil { return .closed }
-        if isAsleep { return .closed }
-        if feel.sleepiness > 0.28 { return .half }
+        let smiles = feel.joy > 0.1 || time < smilesUntil
+        if isAsleep { return smiles ? .happy : .closed }
+        if feel.sleepiness > 0.28, !smiles { return .half }
         if case .cheer = state { return .happy }
-        if time < smilesUntil { return .happy }
+        if smiles || touch.isPressed || time - touch.lastClick < 0.6 { return .happy }
         return time >= blinkBegan && time < blinkBegan + 0.12 ? .closed : .open
     }
 }

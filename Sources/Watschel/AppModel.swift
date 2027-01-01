@@ -97,6 +97,9 @@ final class AppModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastTick: TimeInterval = 0
     @ObservationIgnored private var lastClock: TimeInterval = 0
+    @ObservationIgnored private var mouse = CGPoint.zero
+    /// When the mouse last moved on a duck.
+    @ObservationIgnored private var lastStroke: TimeInterval = 0
     @ObservationIgnored private var displayIsOn = true
     /// False while somebody else uses the Mac.
     @ObservationIgnored private var sessionIsActive = true
@@ -180,7 +183,10 @@ final class AppModel {
         on(NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, in: workspace) { $0.updateWeather() }
         // Ducks that come into view again do not wait for the next slow tick.
         on(NSWindow.didChangeOcclusionStateNotification, in: .default) { $0.hurry() }
-        on(NSWorkspace.activeSpaceDidChangeNotification, in: workspace) { $0.hurry() }
+        on(NSWorkspace.activeSpaceDidChangeNotification, in: workspace) {
+            $0.cancelPress()
+            $0.hurry()
+        }
         on(NSWorkspace.screensDidSleepNotification, in: workspace) { $0.watch(display: false) }
         on(NSWorkspace.screensDidWakeNotification, in: workspace) { $0.watch(display: true) }
         on(NSWorkspace.sessionDidResignActiveNotification, in: workspace) { $0.watch(session: false) }
@@ -207,6 +213,12 @@ final class AppModel {
         world.pet(id)
         hurry()
     }
+    func press(_ id: Int) -> Bool {
+        defer { hurry() }
+        return world.press(id)
+    }
+    func release(_ id: Int) { world.release(id) }
+    func cancelPress() { for duck in world.ducks { world.cancelPress(duck.id) } }
     func nap(_ id: Int) { world.nap(id) }
     func feet(_ id: Int) -> CGPoint? { world.ducks.first { $0.id == id }.map(feet) }
     /// Above the ground while it hops on the spot.
@@ -371,7 +383,7 @@ final class AppModel {
     private func updatePace(_ now: TimeInterval) {
         if !isVisible {
             setPace(1)
-        } else if world.isLively {
+        } else if world.isLively || now - lastStroke < 0.5 {
             setPace(1.0 / 60)
         } else {
             setPace(world.isCalm && now - lastWindowChange >= 0.5 ? 1.0 / 10 : 1.0 / 30)
@@ -380,7 +392,7 @@ final class AppModel {
 
     private var isVisible: Bool { panels.values.contains { $0.occlusionState.contains(.visible) } }
 
-    private func hurry() {
+    func hurry() {
         if let timer, timer.timeInterval > 1.0 / 30 { setPace(1.0 / 30) }
     }
 
@@ -406,6 +418,7 @@ final class AppModel {
     private func removePanels() {
         // A carried duck would never hear that the mouse was released.
         for duck in world.ducks { world.drop(duck.id) }
+        cancelPress()
         panels.values.forEach { $0.close() }
         panels = [:]
         snow.hide()
@@ -426,6 +439,7 @@ final class AppModel {
                 windows: source.windows, screens: source.screens,
                 headroom: 66 * size, minWidth: 90 * size, inset: inset)
         }
+        followMouse(now)
         world.hasSnow = snowSettles && showsWeather && Season(month: month) == .winter
         for event in world.tick(now - lastTick, platforms: edges) { react(to: event) }
         if world.hasSnow {
@@ -439,6 +453,16 @@ final class AppModel {
         if sleeping != world.sleeping { sleeping = world.sleeping }
         show()
         updatePace(now)
+    }
+
+    /// Only the position is read, so no permission is needed.
+    private func followMouse(_ now: TimeInterval) {
+        let place = NSEvent.mouseLocation
+        let way = place.x - mouse.x
+        defer { mouse = place }
+        guard way != 0, NSEvent.pressedMouseButtons == 0, !isCovered(place), let duck = world.duck(at: place) else { return }
+        lastStroke = now
+        world.stroke(duck, by: way, in: min(now - lastTick, 0.1))
     }
 
     private var inset: CGFloat { 24 * size }
@@ -483,14 +507,15 @@ final class AppModel {
         case .puff(let place): if !isCovered(place) { BurstPanel.snow(at: place, amount: 14) }
         case .confetti(let place): if let occasion, !isCovered(place) { BurstPanel.confetti(occasion, at: place) }
         case .heart(let place): rise(SpriteImages.heart, at: place, speed: 9)
+        case .startled(let place): rise(SpriteImages.exclamation, pixel: 2.4, at: place, speed: 3)
         case .snore(let place): if !ProcessInfo.processInfo.isLowPowerModeEnabled { rise(SpriteImages.snore, at: place, speed: 5) }
         case .quack, .chatter, .munch: play(event)
         }
     }
 
-    private func rise(_ image: CGImage, at place: CGPoint, speed: CGFloat) {
+    private func rise(_ image: CGImage, pixel: CGFloat = 1.6, at place: CGPoint, speed: CGFloat) {
         guard isVisible, !isCovered(place) else { return }
-        RisingPanel.show(image, pixel: 1.6 * size, at: place, speed: speed * 3 * size, overFullScreen: !hideInFullScreen)
+        RisingPanel.show(image, pixel: pixel * size, at: place, speed: speed * 3 * size, overFullScreen: !hideInFullScreen)
     }
 
     private func play(_ event: Event) {
@@ -519,7 +544,8 @@ final class AppModel {
         for bread in world.bread { show(bread.id, SpriteImages.bread, pixel: 2, at: bread.body.feet) }
         for (index, duck) in world.ducks.enumerated() {
             let shape = SpritePanel.Shape(
-                squash: duck.feel.squash + (breathes ? duck.breath : 0), lean: duck.feel.lean, swing: duck.feel.swing)
+                squash: duck.feel.squash + (breathes ? duck.breath : 0), lean: duck.feel.lean, swing: duck.feel.swing,
+                stars: duck.stars, head: Sprites.headOffset(duck.kind))
             show(
                 duck.id, look(index, duck), pixel: duck.pixel, at: feet(duck), mirrored: duck.facesLeft, shape: shape
             ) { DuckView(duck: duck.id, model: self) }

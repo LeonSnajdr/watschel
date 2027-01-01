@@ -9,11 +9,12 @@ final class Sounds {
         let name: String
         var pitch = 1.0
         switch event {
-        case .quack(let kind, let wanted), .chatter(let kind, let wanted):
-            name = (kind == .mama ? "quack" : "peep") + "\(Int.random(in: 1...2))"
+        case .quack(let kind, let wanted):
+            name = voice(kind)
             pitch = wanted
+        case .chatter(let kind): name = voice(kind)
         case .munch: name = "munch"
-        case .puff, .confetti, .heart, .snore: return
+        case .puff, .confetti, .heart, .snore, .startled: return
         }
         // Enough for a family, and nobody needs more at once.
         guard players.values.count(where: \.isPlaying) < 5, let player = player(name, pitch) else { return }
@@ -21,6 +22,8 @@ final class Sounds {
         player.currentTime = 0
         player.play()
     }
+
+    private func voice(_ kind: Kind) -> String { (kind == .mama ? "quack" : "peep") + "\(Int.random(in: 1...2))" }
 
     /// One player for each tone, in steps that can just be heard.
     private func player(_ name: String, _ pitch: Double) -> AVAudioPlayer? {
