@@ -225,7 +225,7 @@ extension World {
 
         guard distance <= end else { return }
         // One step back, so that nobody stands in front of it.
-        set(i, .walk(to: ducks[i].body.x + side * 30 * scale, hurry: false), 0)
+        set(i, .walk(to: ducks[i].body.x + side * (30 + 24 * CGFloat(number)) * scale, hurry: false), 0)
         snowman!.builder = nil
         snowman!.age = 0
         if number > 0 { snowman!.lifting = 0 }
