@@ -47,7 +47,10 @@ extension World {
     /// - Parameter seconds: how long that took.
     public mutating func stroke(_ id: Int, by distance: CGFloat, in seconds: TimeInterval) {
         guard let i = index(id), distance != 0 else { return }
-        if case .held = ducks[i].state { return }
+        switch ducks[i].state {
+        case .held, .dizzy: return
+        default: break
+        }
         let way = distance / (ducks[i].pixel * scale)
         var touch = ducks[i].touch
         let time = ducks[i].time
@@ -218,6 +221,7 @@ extension World {
         let head = head(i)
         events.append(.startled(CGPoint(x: head.x, y: head.y + 3 * ducks[i].pixel * scale)))
         guard i == 0 else { return }
+        for chick in ducks.indices where ducks[chick].onBack { getOff(chick) }
         for chick in ducks.indices.dropFirst() where ducks[chick].feel.sleepiness > 0.3 {
             getUp(chick, after: 0.5 + 0.6 * Double(chick - 1))
         }

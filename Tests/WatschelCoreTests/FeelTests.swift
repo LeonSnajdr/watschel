@@ -436,6 +436,30 @@ private func isQuack(_ event: Event) -> Bool { if case .quack = event { true } e
         #expect(world.ducks[0].stars == nil && world.ducks[0].pose == pose)
     }
 
+    @Test func dizzyDucksCannotBeStroked() {
+        var world = family(0)
+        world.set(0, .dizzy, 2.8)
+        _ = world.rub(0, 2)
+        #expect(world.ducks[0].feel.joy == 0)
+    }
+
+    @Test func startledMamaLosesTheChickWithLessMotion() {
+        var world = family()
+        world.reducesMotion = true
+        world.mood = .cuddly
+        world.run(60)
+        #expect(world.ducks[3].onBack)
+        world.startle(0)
+        #expect(!world.ducks[3].onBack)
+    }
+
+    @Test func newChicksShareTheTime() {
+        var world = family(0)
+        world.run(100)
+        world.setChicks(1)
+        #expect(world.ducks[1].time == world.ducks[0].time)
+    }
+
     @Test func nightAndMorning() {
         var world = family()
         world.isNight = true

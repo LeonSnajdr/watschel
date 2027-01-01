@@ -15,7 +15,7 @@ final class SnowLayer {
     private struct Drawn: Equatable {
         let version: Int
         let edges: [Platform]
-        /// The column below the mouse.
+        /// The column below the mouse, on its edge.
         let bump: CGPoint?
     }
 
@@ -32,7 +32,10 @@ final class SnowLayer {
     ///   - mouse: where the snow rises a little to meet it.
     func show(_ snow: Snow, edges: [Platform], inset: CGFloat, mouse: CGPoint?) {
         closePressed()
-        let bump = mouse.map { CGPoint(x: ($0.x / Snow.column).rounded() * Snow.column, y: 0) }
+        let bump = mouse.flatMap { mouse in
+            edges.first { abs(mouse.y - $0.y) < 20 && mouse.x > $0.minX - inset && mouse.x < $0.maxX + inset }
+                .map { CGPoint(x: (mouse.x / Snow.column).rounded() * Snow.column, y: $0.y) }
+        }
         let now = Drawn(version: snow.version, edges: edges, bump: bump)
         guard drawn != now else { return }
         drawn = now
@@ -41,8 +44,9 @@ final class SnowLayer {
         for edge in edges {
             var (x, steps) = snow.profile(edge.id, from: edge.minX - inset, to: edge.maxX + inset)
             guard steps.contains(where: { $0 > 0 }) else { continue }
-            if let mouse, let bump, abs(mouse.y - edge.y) < 20 {
-                for i in steps.indices where steps[i] > 1 {
+            if let bump, bump.y == edge.y {
+                // Only what can be picked up.
+                for i in steps.indices where steps[i] > 2 {
                     let distance = abs(x + (CGFloat(i) + 0.5) * Snow.column - bump.x)
                     steps[i] += Int((3 * max(0, 1 - distance / 10)).rounded())
                 }
@@ -72,7 +76,7 @@ final class SnowLayer {
         let strip = Strip(grip: GripPanel(model: model))
         // In front of the feet of the ducks.
         strip.panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
-        strip.panel.collectionBehavior = .everywhere(overFullScreen: true)
+        strip.panel.collectionBehavior = .everywhere(overFullScreen: !model.hideInFullScreen)
         return strip
     }
 
@@ -106,7 +110,7 @@ private final class GripPanel: NSPanel {
         makeTransparent()
         // Ducks come first.
         level = NSWindow.Level(NSWindow.Level.floating.rawValue - 2)
-        collectionBehavior = .everywhere(overFullScreen: true)
+        collectionBehavior = .everywhere(overFullScreen: !model.hideInFullScreen)
         view.layer = CALayer()
         view.wantsLayer = true
         contentView = view

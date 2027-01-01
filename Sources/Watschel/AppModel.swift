@@ -599,13 +599,18 @@ final class AppModel {
             let now = ProcessInfo.processInfo.systemUptime
             guard !isCovered(place), amount > 5 || now - lastPuff > 0.15 else { return }
             if amount <= 5 { lastPuff = now }
-            BurstPanel.snow(at: place, amount: amount)
-        case .confetti(let place): if let occasion, !isCovered(place) { BurstPanel.confetti(occasion, at: place) }
+            BurstPanel.snow(at: place, amount: amount, overFullScreen: !hideInFullScreen)
+        case .confetti(let place):
+            guard let occasion, !isCovered(place) else { return }
+            BurstPanel.confetti(occasion, at: place, overFullScreen: !hideInFullScreen)
         case .heart(let place): rise(SpriteImages.heart, at: place, speed: 9)
         case .bigHeart(let place):
             rise(SpriteImages.heart, pixel: 4.5, at: place, speed: 2.4)
-            if !isCovered(place) { BurstPanel.hearts(at: place, pixel: 1.4 * size) }
-        case .dust(let place): if !isCovered(place) { BurstPanel.dust(at: place, pixel: 2 * size) }
+            guard !isCovered(place) else { return }
+            BurstPanel.hearts(at: place, pixel: 1.4 * size, overFullScreen: !hideInFullScreen)
+        case .dust(let place):
+            guard !isCovered(place) else { return }
+            BurstPanel.dust(at: place, pixel: 2 * size, overFullScreen: !hideInFullScreen)
         case .startled(let place): rise(SpriteImages.exclamation, pixel: 2.4, at: place, speed: 3)
         case .snore(let place): if !ProcessInfo.processInfo.isLowPowerModeEnabled { rise(SpriteImages.snore, at: place, speed: 5) }
         case .quack, .chatter, .munch: play(event)

@@ -114,10 +114,11 @@ public struct World: Sendable {
         while ducks.count > count + 1 { ducks.removeLast() }
         while ducks.count < count + 1 {
             let start = ducks.first?.body
-            ducks.append(
-                Duck(
-                    id: newID(), kind: ducks.isEmpty ? .mama : .chick,
-                    body: Body(x: start?.x ?? 0, y: (start?.y ?? 0) + 40 * scale)))
+            var duck = Duck(
+                id: newID(), kind: ducks.isEmpty ? .mama : .chick,
+                body: Body(x: start?.x ?? 0, y: (start?.y ?? 0) + 40 * scale))
+            duck.time = ducks.first?.time ?? 0
+            ducks.append(duck)
         }
     }
 

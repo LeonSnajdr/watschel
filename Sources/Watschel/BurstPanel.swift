@@ -4,31 +4,38 @@ import WatschelCore
 /// Snow or confetti that flies up once and falls down again. Core Animation does the work, then the panel is gone.
 @MainActor
 enum BurstPanel {
-    static func snow(at point: CGPoint, amount: Int) {
-        burst(SpriteImages.particles(.season(.winter)), at: point, amount: amount, reach: 45, seconds: 0.8)
+    static func snow(at point: CGPoint, amount: Int, overFullScreen: Bool) {
+        burst(SpriteImages.particles(.season(.winter)), at: point, amount: amount, reach: 45, seconds: 0.8, overFullScreen: overFullScreen)
     }
 
-    static func confetti(_ occasion: Occasion, at point: CGPoint) {
-        burst(SpriteImages.particles(.occasion(occasion)), at: point, amount: 60, reach: 170, seconds: 2.2)
+    static func confetti(_ occasion: Occasion, at point: CGPoint, overFullScreen: Bool) {
+        burst(
+            SpriteImages.particles(.occasion(occasion)), at: point, amount: 60, reach: 170, seconds: 2.2,
+            overFullScreen: overFullScreen)
     }
 
-    static func hearts(at point: CGPoint, pixel: CGFloat) {
-        burst([SpriteImages.heart], at: point, amount: 8, reach: 40 * pixel, seconds: 1.3, pixel: pixel)
+    static func hearts(at point: CGPoint, pixel: CGFloat, overFullScreen: Bool) {
+        burst(
+            [SpriteImages.heart], at: point, amount: 8, reach: 40 * pixel, seconds: 1.3, pixel: pixel,
+            overFullScreen: overFullScreen)
     }
 
     /// Flies away to both sides, right above the ground.
-    static func dust(at point: CGPoint, pixel: CGFloat) {
-        burst([SpriteImages.dust], at: point, amount: 8, reach: 20 * pixel, seconds: 0.5, pixel: pixel, height: 0.15)
+    static func dust(at point: CGPoint, pixel: CGFloat, overFullScreen: Bool) {
+        burst(
+            [SpriteImages.dust], at: point, amount: 8, reach: 20 * pixel, seconds: 0.5, pixel: pixel, height: 0.15,
+            overFullScreen: overFullScreen)
     }
 
     /// - Parameter height: how far up and down it goes, compared with the sides.
     private static func burst(
         _ images: [CGImage], at point: CGPoint, amount: Int, reach: CGFloat, seconds: Double, pixel: CGFloat = 3,
-        height: CGFloat = 1
+        height: CGFloat = 1, overFullScreen: Bool
     ) {
         guard !images.isEmpty, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let (panel, root) = NSPanel.stage(
-            CGRect(x: point.x - reach, y: point.y - reach, width: 2 * reach, height: 2 * reach), overFullScreen: true)
+            CGRect(x: point.x - reach, y: point.y - reach, width: 2 * reach, height: 2 * reach),
+            overFullScreen: overFullScreen)
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { panel.close() } }
@@ -79,11 +86,13 @@ enum RisingPanel {
         let path = CGRect(x: point.x, y: point.y, width: 0, height: height)
             .insetBy(dx: -size.width - 4 * pixel, dy: -size.height)
 
-        if !open.contains(where: { $0.panel.frame.contains(path) }) {
+        let known = open.firstIndex { $0.panel.frame.contains(path) }
+        if known == nil {
             let (panel, root) = NSPanel.stage(path.insetBy(dx: -40, dy: -40), overFullScreen: overFullScreen)
             open.append((panel, root, 0))
         }
-        let index = open.firstIndex { $0.panel.frame.contains(path) }!
+        // macOS may have moved the new one, for example below the menu bar.
+        let index = known ?? open.count - 1
         let (panel, root, _) = open[index]
         open[index].count += 1
 

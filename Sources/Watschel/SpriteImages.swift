@@ -108,8 +108,15 @@ enum SpriteImages {
         return ball
     }
 
-    /// Only its outline, to show where it would go.
-    static func outline(_ look: BallLook) -> CGImage { image(Sprites.ball(look), ["o": 0x5A93DB]) }
+    private static var outlines: [BallLook: CGImage] = [:]
+
+    /// Only its outline, to show where it would go. There are as many as sizes.
+    static func outline(_ look: BallLook) -> CGImage {
+        if let known = outlines[look] { return known }
+        let outline = image(Sprites.ball(look), ["o": 0x5A93DB])
+        outlines[look] = outline
+        return outline
+    }
 
     private static var garlands: [Int: CGImage] = [:]
 
