@@ -76,7 +76,7 @@ struct SettingsView: View {
             .padding(.bottom, 22)
         }
         .frame(width: 470)
-        .ignoresSafeArea()
+        .fillsTitleBar()
         .onAppear { model.refreshLoginStatus() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshLoginStatus()

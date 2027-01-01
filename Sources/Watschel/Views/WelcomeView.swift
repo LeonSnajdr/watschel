@@ -27,6 +27,7 @@ struct WelcomeView: View {
             .padding(24)
         }
         .frame(width: 340)
-        .ignoresSafeArea()
+        .fillsTitleBar()
+        .onAppear { NSApp.activate() }
     }
 }

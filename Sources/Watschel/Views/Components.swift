@@ -5,6 +5,21 @@ extension Color {
     static let duckGreen = Color(red: 0.25, green: 0.56, blue: 0.33)
 }
 
+extension View {
+    /// Draws the header behind the title bar without making the window taller.
+    func fillsTitleBar() -> some View { modifier(FillsTitleBar()) }
+}
+
+private struct FillsTitleBar: ViewModifier {
+    @State private var titleBar: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, -titleBar)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { titleBar = $0 }
+    }
+}
+
 /// Meadow with the duck family, on top of every window.
 struct HeaderScene: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -72,7 +87,7 @@ struct PillBar<Content: View>: View {
     var body: some View {
         HStack(spacing: 2) { content }
             .padding(5)
-            .background(.background, in: .capsule)
+            .background(Color(nsColor: .controlBackgroundColor), in: .capsule)
             .shadow(color: .black.opacity(0.2), radius: 9, y: 4)
             .padding(.top, -26)
             .padding(.bottom, 14)
@@ -127,7 +142,6 @@ struct Row<Control: View>: View {
             Spacer()
             control
         }
-        .accessibilityElement(children: .combine)
     }
 }
 
