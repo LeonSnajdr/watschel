@@ -339,7 +339,7 @@ struct WardrobeView: View {
     private func easel(_ draft: Draft) -> some View {
         Easel(
             duck: SpriteImages.duck(model.kind(draft.duck), .stand), kind: model.kind(draft.duck), draft: binding(draft))
-            .overlay(alignment: .top) { nameField(draft).padding(.top, 6) }
+            .overlay(alignment: .top) { nameField(draft).padding(.top, 6).offset(x: 10) }
     }
 
     /// At the height of the buttons, beside those of the window.
