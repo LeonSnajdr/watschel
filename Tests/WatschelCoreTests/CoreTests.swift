@@ -9,7 +9,7 @@ import Testing
 private let screen = CGRect(x: 0, y: 70, width: 1440, height: 800)
 
 private func build(_ windows: [WindowInfo], screens: [CGRect] = [screen]) -> [Platform] {
-    platforms(windows: windows, screens: screens, headroom: 60, minWidth: 60)
+    platforms(windows: windows, screens: screens.map { ScreenInfo(area: $0) }, headroom: 60, minWidth: 60)
 }
 
 private func window(_ id: Int, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> WindowInfo {
@@ -260,7 +260,7 @@ private func family(chicks: Int = 0, seed: UInt64 = 1, on platforms: [Platform])
     @Test func calmMeansNothingMoves() {
         var world = World(seed: 7)
         world.setChicks(2)
-        let floor = platforms(windows: [], screens: [screen], headroom: 66, minWidth: 90)
+        let floor = platforms(windows: [], screens: [ScreenInfo(area: screen)], headroom: 66, minWidth: 90)
         #expect(!world.isCalm)
         var calm = 0
         for _ in 0..<3000 {

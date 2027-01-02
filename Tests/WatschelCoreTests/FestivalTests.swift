@@ -532,7 +532,7 @@ extension World {
             }
             let windows = hasWindow ? [WindowInfo(id: 1, frame: window)] : []
             let screen = CGRect(x: 0, y: 70, width: 1440, height: 800)
-            let edges = platforms(windows: windows, screens: [screen], headroom: 66, minWidth: 90, inset: 24)
+            let edges = platforms(windows: windows, screens: [ScreenInfo(area: screen)], headroom: 66, minWidth: 90, inset: 24)
             world.hover(mouse, 1.0 / 30)
             world.grounds = windows + [WindowInfo(id: -1, frame: CGRect(x: 0, y: 69, width: 1440, height: 1))]
             _ = world.tick(1.0 / 30, platforms: edges)

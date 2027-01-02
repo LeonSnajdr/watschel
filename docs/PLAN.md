@@ -26,6 +26,7 @@ Sources/WatschelCore/    pure Swift, no AppKit, unit tested
   Snow.swift             snow on windows, in columns, flake by flake
   SnowHeap.swift         rises below a slow mouse, what can be grabbed
   Platforms.swift        visible top edges from the window list
+  Foresight.swift        where a moving window will be in the next picture, and which ones are warped
   Body.swift             position on a platform, falling, riding along
   World.swift            ducks, bread, tick(dt)
   Duck.swift             what a duck does, its pose
@@ -44,6 +45,7 @@ Sources/Watschel/
   SharedPiece.swift      .watschel file for sharing a piece
   Weather.swift          snow, petals, leaves, butterflies, confetti, fireworks
   SnowLayer.swift        shows the snow on windows, lets the mouse grab it
+  Ticker.swift           the timer, in step with the display when it is fast
   BurstPanel.swift       snow and confetti that fly up once, hearts that rise
   Clock.swift            the time, `-now 2026-12-31T23:50` starts the app at another one
   AppModel.swift         settings (UserDefaults), timer, connects world and panels
@@ -59,12 +61,12 @@ Tests/WatschelCoreTests/
 ## Key decisions
 
 1. **One small panel per duck instead of a full-screen overlay.** Clicks outside ducks need no handling, multi-display works for free, no SpriteKit.
-2. **Platforms = visible parts of window top edges plus the bottom of each screen's visible frame (Dock top).** Windows come front to back, parts covered by a window in front are removed.
+2. **Platforms = visible parts of window top edges plus the top of the Dock and the bottom of the screen beside it.** Windows come front to back, parts covered by a window in front are removed. macOS does not tell how wide the Dock is without permission, so it is estimated from its height and the number of tiles, rather too narrow than too wide.
 3. **A standing duck stores window id + x offset.** Window moves: duck moves along. Window gone or edge covered: duck falls and flutters to the next platform below.
 4. **Three separate things per duck:** what it does (`Duck.State`), how it looks (`Feel`, goes on in every state, so nothing jumps) and whether it wants to sleep (`Bed`, with deadlines in real time). Random choice with a seeded generator, so tests are deterministic.
 5. **Chicks** follow mama with a gap if on the same platform. Otherwise they wander on their own, and hop to mama when called or after a while.
 6. **Bread** falls to a platform, ducks on that platform run to it, the first one eats it. It lands near mama, at most 6 pieces, and wakes sleeping ducks. Uneaten after 30 s: it disappears.
-7. **One timer.** 60 Hz while a duck or a ball is touched or still swings, 30 Hz while something moves, 10 Hz while all ducks rest, 1 Hz while they are covered, none while the display is off or another user is active. The window list is read at most 10 times a second, on every tick only while a window moves. Edges are only built again when windows change. Weather runs at about 15 frames a second and stops in Low Power Mode.
+7. **One timer.** 60 Hz while a duck or a ball is touched or still swings, 30 Hz while something moves, 10 Hz while all ducks rest, 1 Hz while they are covered, none while the display is off or another user is active. The window list is read at most 10 times a second, on every tick only while a window moves. Edges are only built again when windows change. Weather runs at about 15 frames a second and stops in Low Power Mode. While a window moves it runs as often as the display, reads the window list every time and looks one picture ahead, otherwise everything lags behind. Mouse buttons are watched (no permission needed) to notice that in time. A window whose width is animated goes into the Dock or comes out: nobody stands on it, and its snow falls down, as if it was closed.
 8. **Full screen:** panels join all spaces, so they would also show up there. The Dock puts a surface right above the desktop picture behind full-screen apps; on those screens ducks and weather are ordered out unless the user turns hiding off.
 9. **Updates:** Sparkle 2, EdDSA signed, GitHub Releases + appcast. Own window instead of Sparkle's. A `v*` tag builds and publishes the release.
 10. **Night sleep** comes from the clock. Woken ducks stay up for two minutes after the last touch, by day until told otherwise. Stroking never wakes, three taps do, and so does a fall of 250 pt.

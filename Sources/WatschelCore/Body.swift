@@ -57,12 +57,13 @@ public struct Body: Sendable {
         if let target = below.max(by: { $0.y < $1.y }) {
             if target.y >= nextY { land(on: target, x: x) } else { y = nextY }
         } else if let floor = platforms.filter({ $0.id < 0 }).min(by: { detour(to: $0) < detour(to: $1) }) {
-            if floor.y >= nextY || floor.distance(to: x) > 50 {
+            if floor.y >= nextY || floor.distance(to: x) > 150 {
                 // Below the floor, or off every screen, for example after a display was unplugged.
                 land(on: floor, x: x)
             } else {
-                // Right at the side of a screen, where nothing can stand.
-                x = min(max(x, floor.minX), floor.maxX)
+                // Right at the side of a screen or the Dock, where nothing can stand.
+                // Not all at once.
+                x += min(max(min(max(x, floor.minX), floor.maxX) - x, -500 * dt), 500 * dt)
                 y = nextY
             }
         }

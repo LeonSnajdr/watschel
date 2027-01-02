@@ -27,6 +27,45 @@ enum BurstPanel {
             overFullScreen: overFullScreen)
     }
 
+    /// A wide picture breaks into lumps that fall down.
+    static func crumble(_ image: CGImage, pixel: CGFloat, at frame: CGRect, overFullScreen: Bool) -> NSPanel? {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+        let depth: CGFloat = 240
+        let (panel, root) = NSPanel.stage(
+            CGRect(x: frame.minX, y: frame.minY - depth, width: frame.width, height: frame.height + depth),
+            overFullScreen: overFullScreen)
+        // macOS may have moved it.
+        let bottom = frame.minY - panel.frame.minY
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { panel.close() } }
+        var x = 0
+        while x < image.width {
+            let width = min(.random(in: 2...6) * 2, image.width - x)
+            let lump = CALayer()
+            lump.contents = image.cropping(to: CGRect(x: x, y: 0, width: width, height: image.height))
+            lump.magnificationFilter = .nearest
+            lump.frame = CGRect(
+                x: CGFloat(x) * pixel, y: bottom, width: CGFloat(width) * pixel, height: CGFloat(image.height) * pixel)
+            lump.opacity = 0
+            root.addSublayer(lump)
+            x += width
+
+            let fall = CABasicAnimation(keyPath: "position.y")
+            fall.byValue = -depth * .random(in: 0.55...1)
+            fall.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0.1, 0.75, 0.6)
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [1, 1, 0]
+            fade.keyTimes = [0, 0.5, 1]
+            let group = CAAnimationGroup()
+            group.animations = [fall, fade]
+            group.duration = .random(in: 0.4...0.65)
+            lump.add(group, forKey: nil)
+        }
+        CATransaction.commit()
+        return panel
+    }
+
     /// - Parameter height: how far up and down it goes, compared with the sides.
     private static func burst(
         _ images: [CGImage], at point: CGPoint, amount: Int, reach: CGFloat, seconds: Double, pixel: CGFloat = 3,

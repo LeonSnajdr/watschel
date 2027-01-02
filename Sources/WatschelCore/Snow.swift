@@ -95,18 +95,24 @@ public struct Snow: Sendable {
                 version += 1
             }
             cover.flakes.removeAll { $0.wait <= 0 }
-            if cover.version != version { Self.slump(&cover.heights) }
-            cover.version = version
             if covers[ground.id] == nil { version += 1 }
             covers[ground.id] = cover
         }
         return (flakes, slides)
     }
 
+    /// After everybody left tracks.
+    mutating func settle() {
+        for id in covers.keys where covers[id]!.version != version {
+            Self.slump(&covers[id]!.heights)
+            covers[id]!.version = version
+        }
+    }
+
     /// No walls and no needles beside tracks.
     private static func slump(_ heights: inout [CGFloat]) {
-        for i in heights.indices.dropFirst() { heights[i] = min(heights[i], heights[i - 1] + 3 * step) }
-        for i in heights.indices.dropLast().reversed() { heights[i] = min(heights[i], heights[i + 1] + 3 * step) }
+        for i in heights.indices.dropFirst() { heights[i] = min(heights[i], heights[i - 1] + 2 * step) }
+        for i in heights.indices.dropLast().reversed() { heights[i] = min(heights[i], heights[i + 1] + 2 * step) }
     }
 
     /// Snow rides along. Only a jerk shakes off a bit, never more than a third and never the lowest layer.
@@ -121,14 +127,14 @@ public struct Snow: Sendable {
             if cover.rested > 0.15 { cover.speed = .zero }
             return []
         }
-        let seconds = min(max(cover.rested, 1.0 / 60), 0.1)
+        let seconds = min(max(cover.rested, 1.0 / 120), 0.1)
         cover.rested = 0
         let speed = CGPoint(x: way.x / seconds, y: way.y / seconds)
         let jerk = hypot(speed.x - cover.speed.x, speed.y - cover.speed.y)
         let share = min(1, seconds * 9)
         cover.speed.x += (speed.x - cover.speed.x) * share
         cover.speed.y += (speed.y - cover.speed.y) * share
-        guard jerk > 1800, cover.calm > 2.5 else { return [] }
+        guard jerk > 2400, cover.calm > 2.5 else { return [] }
         cover.calm = 0
         var slides: [CGPoint] = []
         for i in cover.heights.indices {
@@ -155,6 +161,8 @@ public struct Snow: Sendable {
         cover.flakes = []
     }
 
+    mutating func forget(_ id: Int) { covers[id] = nil }
+
     /// - Parameter share: 0 is nothing, 1 is as much as fits.
     mutating func fill(_ share: CGFloat, on grounds: [WindowInfo]) {
         for ground in grounds {
@@ -172,20 +180,33 @@ public struct Snow: Sendable {
         return cover.heights[range].reduce(0, +) / CGFloat(range.count)
     }
 
-    /// Nothing higher than `height` is left around a place.
+    /// Hardly more than `height` is left around a place, in small heaps, because a flat rest looks like a line.
     /// - Returns: how much was there, in square points.
     @discardableResult
     mutating func press(_ id: Int, _ x: CGFloat, _ reach: CGFloat, to height: CGFloat) -> CGFloat {
         var sum: CGFloat = 0
         for i in columns(id, x, reach) {
-            guard let now = covers[id]?.heights[i], now > height else { continue }
-            sum += now - height
-            covers[id]?.heights[i] = height
+            let rest = height * Self.crumbs(i)
+            guard let now = covers[id]?.heights[i], now > rest else { continue }
+            sum += now - rest
+            covers[id]?.heights[i] = rest
             version += 1
         }
         return sum * Self.column
     }
 
+    /// From 0 to 1.3 with gaps, always the same for a column.
+    private static func crumbs(_ i: Int) -> CGFloat {
+        CGFloat(max(0, 0.9 * sin(Double(i) * 0.23) + 0.9 * sin(Double(i) * 0.41 + 1) - 0.5))
+    }
+
+    /// Steps that hang over the edge, so that there is no straight line along it. None below thin snow.
+    static func overhang(_ i: Int, below steps: Int) -> Int {
+        let waves = 2 + 1.2 * sin(Double(i) * 0.37) + 0.9 * sin(Double(i) * 0.83 + 2)
+        return min(Int(max(waves, 0).rounded()), steps / 2, SnowStrip.maxOverhang)
+    }
+
+    @discardableResult
     mutating func take(_ id: Int, _ x: CGFloat, _ reach: CGFloat) -> CGFloat { press(id, x, reach, to: 0) }
 
     /// Comes back where snow can lie, in a small heap.
@@ -217,13 +238,13 @@ public struct Snow: Sendable {
     }
 
     /// Whole steps per column between two places.
-    public func profile(_ id: Int, from minX: CGFloat, to maxX: CGFloat) -> (x: CGFloat, steps: [Int]) {
-        guard let cover = covers[id] else { return (minX, []) }
+    func profile(_ id: Int, from minX: CGFloat, to maxX: CGFloat) -> (x: CGFloat, first: Int, steps: [Int]) {
+        guard let cover = covers[id] else { return (minX, 0, []) }
         let first = max(Int(((minX - cover.frame.minX) / Self.column).rounded(.up)), 0)
         let last = min(Int((maxX - cover.frame.minX) / Self.column), cover.heights.count)
-        guard first < last else { return (minX, []) }
+        guard first < last else { return (minX, 0, []) }
         return (
-            cover.frame.minX + CGFloat(first) * Self.column,
+            cover.frame.minX + CGFloat(first) * Self.column, first,
             cover.heights[first..<last].map { Int(($0 / Self.step).rounded()) }
         )
     }
@@ -231,11 +252,14 @@ public struct Snow: Sendable {
     /// Gentle waves, flat towards both ends and nothing on the round corners of a window.
     private static func limit(_ i: Int, of count: Int) -> CGFloat {
         let waves = 15 + 2.7 * sin(Double(i) * 0.13) + 1.8 * sin(Double(i) * 0.31 + 1)
-        return CGFloat(waves) * min(1, max(CGFloat(i - 3) / 5, 0), max(CGFloat(count - 4 - i) / 5, 0))
+        return CGFloat(waves) * min(1, max(CGFloat(i - 3) / 8, 0), max(CGFloat(count - 4 - i) / 8, 0))
     }
 }
 
 extension World {
+    /// It fell down together with its window.
+    public mutating func forgetSnow(_ id: Int) { snow.forget(id) }
+
     mutating func snowFalls(_ elapsed: TimeInterval) {
         guard hasSnow else { return }
         let edges = wholeEdges

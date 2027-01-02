@@ -8,8 +8,10 @@ final class SnowLayer {
     private struct Strip {
         let panel = SpritePanel()
         let grip: GripPanel
-        var steps: [Int] = []
-        var image = SpriteImages.snow([0])
+        /// The window it lies on.
+        var id = 0
+        var look = SnowStrip.none
+        var image = SpriteImages.snow(.none)
     }
 
     private struct Drawn: Equatable {
@@ -21,6 +23,7 @@ final class SnowLayer {
 
     private var strips: [Strip] = []
     private var drawn: Drawn?
+    private var falling: [NSPanel?] = []
     /// The mouse button went down there. Its panel only hears that it goes up again as long as it is not closed.
     private var pressed: [GripPanel] = []
     private unowned let model: AppModel
@@ -39,16 +42,16 @@ final class SnowLayer {
         var used = 0
         for edge in edges {
             let strip = world.snowStrip(edge)
-            let steps = strip.steps
-            guard steps.contains(where: { $0 > 0 }) else { continue }
+            guard strip.steps.contains(where: { $0 > 0 }) else { continue }
             if used == strips.count { strips.append(addStrip()) }
-            if strips[used].steps != steps {
-                strips[used].steps = steps
-                strips[used].image = SpriteImages.snow(steps)
+            strips[used].id = edge.id
+            if !strips[used].look.looksLike(strip) {
+                strips[used].look = strip
+                strips[used].image = SpriteImages.snow(strip)
             }
-            let width = CGFloat(steps.count) * Snow.column
+            let width = CGFloat(strip.steps.count) * Snow.column
             strips[used].panel.show(
-                strips[used].image, pixel: Snow.step, feet: CGPoint(x: strip.x + width / 2, y: edge.y - 2 * Snow.step))
+                strips[used].image, pixel: Snow.step, feet: CGPoint(x: strip.x + width / 2, y: edge.y - CGFloat(SnowStrip.maxOverhang) * Snow.step))
             strips[used].grip.show(strip.grip, at: CGPoint(x: strip.x, y: edge.y), isVisible: showsGrip)
             used += 1
         }
@@ -60,6 +63,24 @@ final class SnowLayer {
         strips.forEach(close)
         strips = []
         drawn = nil
+    }
+
+    /// The window is gone.
+    func fall(from id: Int) {
+        for strip in strips where strip.id == id && strip.panel.isVisible {
+            falling.append(
+                BurstPanel.crumble(strip.image, pixel: Snow.step, at: strip.panel.frame, overFullScreen: !model.hideInFullScreen))
+            strip.panel.orderOut(nil)
+            strip.grip.orderOut(nil)
+        }
+        drawn = nil
+        falling.removeAll { $0 == nil || $0?.isVisible == false }
+    }
+
+    /// It was only another space.
+    func stopFalling() {
+        falling.forEach { $0?.orderOut(nil) }
+        falling = []
     }
 
     private func addStrip() -> Strip {

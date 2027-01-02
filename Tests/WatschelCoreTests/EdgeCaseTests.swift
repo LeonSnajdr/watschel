@@ -7,7 +7,7 @@ import Testing
 
     private func edges(_ screens: [CGRect], window: (x: CGFloat, width: CGFloat)? = nil, size: CGFloat = 1) -> [Platform] {
         let windows = window.map { [WindowInfo(id: 1, frame: CGRect(x: $0.x, y: 200, width: $0.width, height: 300))] } ?? []
-        return platforms(windows: windows, screens: screens, headroom: 66 * size, minWidth: 90 * size, inset: 24 * size)
+        return platforms(windows: windows, screens: screens.map { ScreenInfo(area: $0) }, headroom: 66 * size, minWidth: 90 * size, inset: 24 * size)
     }
 
     /// Mama is let go at a place, then time passes.

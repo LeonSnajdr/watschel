@@ -100,7 +100,7 @@ final class AppModel {
     @ObservationIgnored private var world = World()
     @ObservationIgnored private var panels: [Int: SpritePanel] = [:]
     @ObservationIgnored private let sounds = Sounds()
-    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private lazy var ticker = Ticker { [weak self] in self?.tick() }
     @ObservationIgnored private var lastTick: TimeInterval = 0
     @ObservationIgnored private var lastClock: TimeInterval = 0
     @ObservationIgnored private var mouse = CGPoint.zero
@@ -122,10 +122,19 @@ final class AppModel {
     @ObservationIgnored private var edges: [Platform] = []
     @ObservationIgnored private var edgeSource: EdgeSource?
     @ObservationIgnored private var windows: [WindowInfo] = []
+    @ObservationIgnored private var screens: [ScreenInfo] = AppModel.readScreens()
     /// Screens where nothing of ours is shown right now.
     @ObservationIgnored private var coveredScreens: [CGRect] = []
     @ObservationIgnored private var lastWindowRead: TimeInterval = 0
     @ObservationIgnored private var lastWindowChange: TimeInterval = 0
+    /// Until then windows are looked at for every picture, because one may move or close.
+    @ObservationIgnored private var watchesUntil: TimeInterval = 0
+    @ObservationIgnored private var hasDragged = false
+    @ObservationIgnored private var foresight = Foresight()
+    /// Windows that just closed. Their snow fell down, unless they are only on another space.
+    @ObservationIgnored private var closed: [Int: TimeInterval] = [:]
+    @ObservationIgnored private var lastSpaceChange: TimeInterval = 0
+    @ObservationIgnored private var mouseMonitors: [Any?] = []
     @ObservationIgnored private var looks: [Look: CGImage] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let weatherPanels = WeatherPanels()
@@ -141,7 +150,7 @@ final class AppModel {
     /// Everything the edges depend on.
     private struct EdgeSource: Equatable {
         let windows: [WindowInfo]
-        let screens: [CGRect]
+        let screens: [ScreenInfo]
         let size: Double
     }
 
@@ -198,19 +207,52 @@ final class AppModel {
                     MainActor.assumeIsolated { if let self { react(self) } }
                 })
         }
-        on(NSApplication.didChangeScreenParametersNotification, in: .default) { $0.updateWeather() }
+        on(NSApplication.didChangeScreenParametersNotification, in: .default) {
+            $0.screens = Self.readScreens()
+            $0.updateWeather()
+            // The display it was in step with may be gone.
+            guard $0.ticker.interval != nil else { return }
+            $0.ticker.stop()
+            $0.ticker.run(every: 1.0 / 30)
+        }
         on(.NSProcessInfoPowerStateDidChange, in: .default) { $0.updateWeather() }
         on(NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, in: workspace) { $0.updateWeather() }
         // Ducks that come into view again do not wait for the next slow tick.
         on(NSWindow.didChangeOcclusionStateNotification, in: .default) { $0.hurry() }
         on(NSWorkspace.activeSpaceDidChangeNotification, in: workspace) {
             $0.letGoOfEverything()
+            $0.lastSpaceChange = ProcessInfo.processInfo.systemUptime
+            $0.closed = [:]
+            $0.snow.stopFalling()
             $0.hurry()
         }
         on(NSWorkspace.screensDidSleepNotification, in: workspace) { $0.watch(display: false) }
         on(NSWorkspace.screensDidWakeNotification, in: workspace) { $0.watch(display: true) }
         on(NSWorkspace.sessionDidResignActiveNotification, in: workspace) { $0.watch(session: false) }
         on(NSWorkspace.sessionDidBecomeActiveNotification, in: workspace) { $0.watch(session: true) }
+
+        // Windows move and close with the mouse. Nothing but that it was used is noticed, so no permission is needed.
+        let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        mouseMonitors = [
+            NSEvent.addGlobalMonitorForEvents(matching: buttons) { [weak self] event in
+                MainActor.assumeIsolated { self?.mouseWasUsed(event.type) }
+            },
+            NSEvent.addLocalMonitorForEvents(matching: buttons) { [weak self] event in
+                MainActor.assumeIsolated { self?.mouseWasUsed(event.type) }
+                return event
+            },
+        ]
+    }
+
+    private func mouseWasUsed(_ type: NSEvent.EventType) {
+        if type == .leftMouseDragged {
+            // Once is enough: if a window moves now, that keeps it going.
+            guard !hasDragged else { return }
+        }
+        hasDragged = type == .leftMouseDragged
+        guard ticker.interval != nil, isVisible else { return }
+        watchesUntil = ProcessInfo.processInfo.systemUptime + 0.4
+        if let interval = ticker.interval, interval > 1.0 / 60 { ticker.run(every: 1.0 / 60) }
     }
 
     /// Nothing runs while nobody can see it.
@@ -426,7 +468,7 @@ final class AppModel {
         showsWeather =
             weather > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
-        guard showsWeather, timer != nil else { return weatherPanels.hide() }
+        guard showsWeather, ticker.interval != nil else { return weatherPanels.hide() }
         let fall = occasion.map(Sky.Fall.occasion) ?? .season(Season(month: month))
         weatherPanels.show(Sky(fall: fall, fireworks: fireworks), amount: weather, overFullScreen: !hideInFullScreen)
     }
@@ -434,7 +476,7 @@ final class AppModel {
     // MARK: Loop
 
     func start() {
-        guard timer == nil, welcomed, !hidden, displayIsOn, sessionIsActive else { return }
+        guard ticker.interval == nil, welcomed, !hidden, displayIsOn, sessionIsActive else { return }
         if world.ducks.isEmpty {
             world.setChicks(chicks)
             // Let them fall in from the top of the main screen.
@@ -444,43 +486,32 @@ final class AppModel {
             }
         }
         lastTick = ProcessInfo.processInfo.systemUptime
-        setPace(1.0 / 30)
+        ticker.run(every: 1.0 / 30)
         updateWeather()
     }
 
-    /// 60 times a second while a duck is touched or swings, 30 while something moves, otherwise only often enough to
+    /// As often as the display can while a window moves, 60 times a second while a duck is touched or swings, 30 while something moves, otherwise only often enough to
     /// notice that a window moves, and hardly ever while all ducks are covered, for example by a full-screen film.
     private func updatePace(_ now: TimeInterval) {
         if !isVisible {
-            setPace(1)
-        } else if world.isLively || now - lastStroke < 0.5 || !world.heapLook.isEmpty && now - lastSnowTouch < 0.5 {
-            setPace(1.0 / 60)
+            ticker.run(every: 1)
+        } else if now - lastWindowChange < 0.3 {
+            ticker.run(every: 1.0 / 120)
+        } else if now < watchesUntil || world.isLively || now - lastStroke < 0.5 || !world.heapLook.isEmpty && now - lastSnowTouch < 0.5 {
+            ticker.run(every: 1.0 / 60)
         } else {
-            setPace(world.isCalm && now - max(lastWindowChange, lastSnowTouch) >= 0.5 ? 1.0 / 10 : 1.0 / 30)
+            ticker.run(every: world.isCalm && now - max(lastWindowChange, lastSnowTouch) >= 0.5 ? 1.0 / 10 : 1.0 / 30)
         }
     }
 
     private var isVisible: Bool { panels.values.contains { $0.occlusionState.contains(.visible) } }
 
     func hurry() {
-        if let timer, timer.timeInterval > 1.0 / 30 { setPace(1.0 / 30) }
-    }
-
-    private func setPace(_ interval: TimeInterval) {
-        guard timer?.timeInterval != interval else { return }
-        timer?.invalidate()
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        timer.tolerance = interval / 10
-        // .common keeps ducks moving while a menu is open or a duck is dragged.
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        if let interval = ticker.interval, interval > 1.0 / 30 { ticker.run(every: 1.0 / 30) }
     }
 
     private func stop() {
-        timer?.invalidate()
-        timer = nil
+        ticker.stop()
         removePanels()
         updateWeather()
     }
@@ -507,10 +538,17 @@ final class AppModel {
         if now - lastClock >= 1 {
             lastClock = now
             updateCalendar()
+            screens = Self.readScreens()
         }
         readWindows(now)
 
-        let source = EdgeSource(windows: windows, screens: NSScreen.screens.map(\.visibleFrame), size: size)
+        let windows = foresight.look(
+            windows, at: now, isPulled: NSEvent.pressedMouseButtons & 1 == 1, ahead: ticker.ahead)
+        for id in foresight.warped.keys where world.hasSnow {
+            snow.fall(from: id)
+            world.forgetSnow(id)
+        }
+        let source = EdgeSource(windows: windows, screens: screens, size: size)
         if source != edgeSource {
             edgeSource = source
             edges = platforms(
@@ -519,6 +557,7 @@ final class AppModel {
         }
         followMouse(now)
         updateSnow()
+        world.grounds = world.hasSnow ? windows + openFloors : []
         world.hiddenAreas = coveredScreens
         for event in world.tick(now - lastTick, platforms: edges) { react(to: event) }
         if world.hasSnow {
@@ -536,7 +575,6 @@ final class AppModel {
     private func updateSnow() {
         // Also without falling flakes, otherwise saving energy would take everything away.
         world.hasSnow = tryout.hasSnow || snowSettles && weather > 0 && Season(month: month) == .winter
-        world.grounds = world.hasSnow ? windows + openFloors : []
         world.snowRate = (tryout.hasSnow ? max(weather, 1) : weather) * tryout.pace
     }
 
@@ -570,15 +608,58 @@ final class AppModel {
             }
     }
 
-    /// Reading the window list is the expensive part: 10 times a second, 30 times only while a window moves.
+    private static func readScreens() -> [ScreenInfo] {
+        NSScreen.screens.map { screen in
+            let height = screen.visibleFrame.minY - screen.frame.minY
+            guard height > 0 else { return ScreenInfo(area: screen.visibleFrame) }
+            let width = min(dockWidth(tiles: dockTiles(), height: height), screen.frame.width)
+            return ScreenInfo(
+                area: screen.visibleFrame,
+                dock: CGRect(x: screen.frame.midX - width / 2, y: screen.frame.minY, width: width, height: height))
+        }
+    }
+
+    /// What is always there, and what runs besides.
+    private static func dockTiles() -> Int {
+        func read(_ key: String) -> Any? { CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) }
+        func apps(_ key: String) -> [String] {
+            (read(key) as? [[String: Any]] ?? []).compactMap { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
+        }
+        let kept = read("persistent-apps") as? [Any] ?? []
+        let folders = read("persistent-others") as? [Any] ?? []
+        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+            .compactMap(\.bundleIdentifier)
+        let recent = read("show-recents") as? Bool ?? true ? apps("recent-apps") : []
+        let others = Set(running + recent).subtracting(apps("persistent-apps")).subtracting(["com.apple.finder"])
+        // Finder and the bin.
+        return 2 + kept.count + folders.count + others.count
+    }
+
+    /// Reading the window list is the expensive part: 10 times a second, more often only while a window may move.
     private func readWindows(_ now: TimeInterval) {
-        guard now - lastWindowRead >= (now - lastWindowChange < 0.5 ? 0.025 : 0.09) else { return }
+        guard now - lastWindowRead >= (now < watchesUntil || now - lastWindowChange < 0.3 ? 0 : 0.09) else { return }
         lastWindowRead = now
         let current = WindowList.current()
-        if current.windows != windows { lastWindowChange = now }
+        if current.windows != windows {
+            lastWindowChange = now
+            snowFalls(from: Set(windows.map(\.id)).subtracting(current.windows.map(\.id)), now)
+        }
+        for (id, time) in closed where now - time > 1 {
+            closed[id] = nil
+            if !current.windows.contains(where: { $0.id == id }) { world.forgetSnow(id) }
+        }
         windows = current.windows
         coveredScreens = hideInFullScreen ? current.fullScreens : []
         weatherPanels.hide(on: coveredScreens)
+    }
+
+    /// Snow does not stay in the air when its window closes. On another space it stays where it is.
+    private func snowFalls(from gone: Set<Int>, _ now: TimeInterval) {
+        guard world.hasSnow, now - lastSpaceChange > 1 else { return }
+        for id in gone {
+            closed[id] = now
+            snow.fall(from: id)
+        }
     }
 
     private func updateCalendar() {
@@ -787,6 +868,7 @@ extension AppModel {
     private func letItSnow() {
         tryout.hasSnow = true
         updateSnow()
+        world.grounds = windows + openFloors
     }
 
     func toggleGrips() { tryout.showsGrips.toggle() }

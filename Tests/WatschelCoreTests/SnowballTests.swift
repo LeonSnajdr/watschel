@@ -96,14 +96,14 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         CGFloat(snow.profile(5, from: 300, to: 1100).steps.reduce(0, +)) * Snow.step * Snow.column
     }
 
-    @Test func stopsGrowing() {
+    @Test func stopsGrowingButStillClears() {
         var world = winter()
         let isHeld = world.grab(nil, at: CGPoint(x: 400, y: 405))
         #expect(isHeld)
         world.pull(from: CGPoint(x: 400, y: 405), to: CGPoint(x: 1000, y: 405), 4)
         world.run(0.3)
         #expect(abs(world.balls[0].radius - 6) < 0.001)
-        #expect(world.snow.height(5, at: 900) > 3)
+        #expect([500, 700, 900].allSatisfy { world.snow.height(5, at: $0) == 0 })
     }
 
     @Test func staysOnTheEdgeUntilLifted() {
@@ -212,7 +212,20 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         world.run(1)
         let steps = world.snowStrip(edge).steps
         #expect(steps.min()! <= 2)
-        #expect(zip(steps, steps.dropFirst()).allSatisfy { abs($0 - $1) <= 4 })
+        #expect(zip(steps, steps.dropFirst()).allSatisfy { abs($0 - $1) <= 3 })
+    }
+
+    /// Where another window covers a part.
+    @Test func endsAreRound() {
+        var world = winter()
+        world.fillSnow(1)
+        let part = Platform(id: 5, minX: 524, maxX: 776, y: 400, originX: 300)
+        let strip = world.snowStrip(part)
+        #expect(strip.steps.first! <= 3 && strip.steps.last! <= 3)
+        #expect(strip.steps[30] >= 7)
+        #expect(Set(strip.overhang).count > 2)
+        world.fillSnow(0)
+        #expect(world.snowStrip(part).overhang.allSatisfy { $0 == 0 })
     }
 
     @Test func aroundTheBallIsEnough() {

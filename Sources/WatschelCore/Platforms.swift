@@ -38,21 +38,50 @@ public struct Platform: Equatable, Sendable {
     public func contains(_ x: CGFloat) -> Bool { x >= minX - 0.001 && x <= maxX + 0.001 }
 }
 
+/// The part of a screen ducks stand on, and the Dock if it is at the bottom.
+public struct ScreenInfo: Equatable, Sendable {
+    /// Without menu bar and Dock.
+    public let area: CGRect
+    /// Where the Dock is, as far as it is known. Its top is the bottom of the area.
+    public let dock: CGRect?
+
+    public init(area: CGRect, dock: CGRect? = nil) {
+        self.area = area
+        self.dock = dock
+    }
+
+    /// On the Dock, and beside it at the very bottom, because nobody can stand in the air.
+    fileprivate func floors(inset: CGFloat) -> [(minX: CGFloat, maxX: CGFloat, y: CGFloat)] {
+        guard let dock, dock.width > 4 * inset else { return [(area.minX, area.maxX, area.minY)] }
+        return [
+            (dock.minX, dock.maxX, area.minY), (area.minX, dock.minX, dock.minY), (dock.maxX, area.maxX, dock.minY),
+        ].filter { $0.1 - $0.0 > 3 * inset }
+    }
+}
+
+/// How wide the Dock is at least, because macOS does not tell without permission.
+/// - Parameters:
+///   - tiles: how many it shows.
+///   - height: from the bottom of the screen to where windows begin.
+public func dockWidth(tiles: Int, height: CGFloat) -> CGFloat { CGFloat(tiles) * max(height * 0.93 - 14.5, 0) + 24 }
+
 /// Builds the lines ducks can stand on.
 /// - Parameters:
 ///   - windows: ordered front to back.
-///   - screens: visible frames, so the floor is the top of the Dock.
 ///   - headroom: a duck needs this much space above an edge (rules out maximised windows).
 ///   - minWidth: shorter pieces are ignored.
 ///   - inset: keeps ducks from hanging over the ends.
 public func platforms(
-    windows: [WindowInfo], screens: [CGRect], headroom: CGFloat, minWidth: CGFloat, inset: CGFloat = 0
+    windows: [WindowInfo], screens: [ScreenInfo], headroom: CGFloat, minWidth: CGFloat, inset: CGFloat = 0
 ) -> [Platform] {
     var result: [Platform] = []
-    for (index, screen) in screens.enumerated() where screen.width > 2 * inset {
-        result.append(
-            Platform(id: -1 - index, minX: screen.minX + inset, maxX: screen.maxX - inset, y: screen.minY,
-                originX: screen.minX))
+    for (index, info) in screens.enumerated() where info.area.width > 2 * inset {
+        let screen = info.area
+        for floor in info.floors(inset: inset) {
+            result.append(
+                Platform(id: -1 - index, minX: floor.minX + inset, maxX: floor.maxX - inset, y: floor.y,
+                    originX: screen.minX))
+        }
 
         for (depth, window) in windows.enumerated() {
             let y = window.frame.maxY

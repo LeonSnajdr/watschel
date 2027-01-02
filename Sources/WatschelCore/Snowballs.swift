@@ -217,7 +217,7 @@ extension World {
         } else {
             guard let edge = edgeWithSnow(at: place) else { return false }
             let x = heap.rise > 0.5 && heap.edge == edge.id ? heap.x : place.x
-            snow.press(edge.id, x, 3.5 * pixel, to: Snow.step)
+            snow.take(edge.id, x, 3.5 * pixel)
             heap.rise = 0
             var body = Body(x: x, y: edge.y)
             body.land(on: edge, x: x)
@@ -584,14 +584,14 @@ extension World {
         }
     }
 
-    /// Picks up the snow below, until it is big enough.
+    /// Clears the snow below, and picks it up until it is big enough.
     private mutating func grow(_ i: Int) {
         let ball = balls[i]
-        guard let id = ball.body.platformID, ball.area < RolledBall.maxArea, above(i) == nil else { return }
+        guard let id = ball.body.platformID else { return }
         // A bit more than what was there, otherwise a snowman takes forever.
         let snow = snow.take(id, ball.body.x, max(1.2, ball.radius * 0.75) * pixel) / 9 * 1.6
         guard snow > 0 else { return }
-        balls[i].area = min(ball.area + snow, RolledBall.maxArea)
+        if above(i) == nil { balls[i].area = min(ball.area + snow, RolledBall.maxArea) }
         if Int(balls[i].radius * 2) > Int(ball.radius * 2) { balls[i].squashSpeed += 1.6 }
         if Int.random(in: 0..<5, using: &random) == 0 { events.append(.puff(ball.body.feet, amount: 2)) }
     }

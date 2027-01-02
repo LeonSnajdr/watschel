@@ -150,13 +150,13 @@ enum SpriteImages {
         return garland
     }
 
-    /// Snow on an edge: two pixels wide and one pixel high per step, two more below the edge.
-    static func snow(_ steps: [Int]) -> CGImage {
-        let height = (steps.max() ?? 0) + 2
+    /// Snow on an edge: two pixels wide and one pixel high per step.
+    static func snow(_ strip: SnowStrip) -> CGImage {
+        let top = strip.steps.max() ?? 0
         return image(
-            (0..<height).map { y in
-                steps.flatMap { step -> [Int] in
-                    let color = step == 0 || height - y > step + 2 ? Piece.clear : y == height - 1 ? 0xD3E1F0 : 0xFFFFFF
+            (-SnowStrip.maxOverhang..<max(top, 1)).reversed().map { y in
+                zip(strip.steps, strip.overhang).flatMap { step, overhang -> [Int] in
+                    let color = step == 0 || y >= step || y < -overhang ? Piece.clear : y == -overhang ? 0xD3E1F0 : 0xFFFFFF
                     return [color, color]
                 }
             })

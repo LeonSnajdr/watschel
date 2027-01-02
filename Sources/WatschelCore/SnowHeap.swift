@@ -35,20 +35,33 @@ public struct SnowStrip: Equatable, Sendable {
     /// The left end.
     public let x: CGFloat
     public let steps: [Int]
+    /// Steps below the edge.
+    public let overhang: [Int]
     /// What can be picked up, a bit more than what can be seen.
     public let grip: [Int]
+
+    public static let maxOverhang = 4
+    public static let none = SnowStrip(x: 0, steps: [0], overhang: [0], grip: [0])
+
+    public func looksLike(_ other: SnowStrip) -> Bool { steps == other.steps && overhang == other.overhang }
 }
 
 extension World {
     /// What of the snow can be seen on an edge. The edge is `inset` shorter at both ends.
     public func snowStrip(_ edge: Platform) -> SnowStrip {
         let inset = Self.inset(scale)
-        let (x, steps) = snow.profile(edge.id, from: edge.minX - inset, to: edge.maxX + inset)
+        let (x, first, whole) = snow.profile(edge.id, from: edge.minX - inset, to: edge.maxX + inset)
+        // Round where another window cuts it off.
+        let steps = whole.indices.map { i in
+            min(whole[i], Int(3 * CGFloat(min(i, whole.count - 1 - i) + 1).squareRoot()))
+        }
         let heap = steps.indices.map { i in
             steps[i] > 0 ? self.heap.height(edge.id, at: x + (CGFloat(i) + 0.5) * Snow.column) : 0
         }
         let risen = zip(steps, heap).map { $0 + Int(($1 / Snow.step).rounded()) }
-        return SnowStrip(x: x, steps: risen, grip: zip(risen, heap).map { $0 + ($1 > 6 ? 5 : 0) })
+        return SnowStrip(
+            x: x, steps: risen, overhang: steps.indices.map { Snow.overhang(first + $0, below: steps[$0]) },
+            grip: zip(risen, heap).map { $0 + ($1 > 6 ? 5 : 0) })
     }
 
     /// Changes whenever the heap looks different.
