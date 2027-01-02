@@ -16,7 +16,7 @@ public struct WindowInfo: Equatable, Sendable {
 
 /// A horizontal line a duck can stand on.
 public struct Platform: Equatable, Sendable {
-    /// Window id, or a negative id for the floor of a screen.
+    /// Window id, or a negative id for the floor of a screen, see `floor`.
     public let id: Int
     public let minX: CGFloat
     public let maxX: CGFloat
@@ -31,6 +31,11 @@ public struct Platform: Equatable, Sendable {
         self.y = y
         self.originX = originX
     }
+
+    /// - Parameters:
+    ///   - screen: its number.
+    ///   - part: 0 is the Dock or everything, 1 and 2 are left and right of the Dock.
+    public static func floor(_ screen: Int, part: Int = 0) -> Int { -1 - screen - 1000 * part }
 
     public var width: CGFloat { maxX - minX }
 
@@ -51,11 +56,14 @@ public struct ScreenInfo: Equatable, Sendable {
     }
 
     /// On the Dock, and beside it at the very bottom, because nobody can stand in the air.
-    fileprivate func floors(inset: CGFloat) -> [(minX: CGFloat, maxX: CGFloat, y: CGFloat)] {
-        guard let dock, dock.width > 4 * inset else { return [(area.minX, area.maxX, area.minY)] }
+    fileprivate func floors(inset: CGFloat) -> [(part: Int, minX: CGFloat, maxX: CGFloat, y: CGFloat)] {
+        guard let dock else { return [(0, area.minX, area.maxX, area.minY)] }
+        // Too small to stand on.
+        guard dock.width > 3 * inset else { return [(0, area.minX, area.maxX, dock.minY)] }
         return [
-            (dock.minX, dock.maxX, area.minY), (area.minX, dock.minX, dock.minY), (dock.maxX, area.maxX, dock.minY),
-        ].filter { $0.1 - $0.0 > 3 * inset }
+            (0, dock.minX, dock.maxX, area.minY), (1, area.minX, dock.minX, dock.minY),
+            (2, dock.maxX, area.maxX, dock.minY),
+        ].filter { $0.2 - $0.1 > 3 * inset }
     }
 }
 
@@ -79,7 +87,7 @@ public func platforms(
         let screen = info.area
         for floor in info.floors(inset: inset) {
             result.append(
-                Platform(id: -1 - index, minX: floor.minX + inset, maxX: floor.maxX - inset, y: floor.y,
+                Platform(id: Platform.floor(index, part: floor.part), minX: floor.minX + inset, maxX: floor.maxX - inset, y: floor.y,
                     originX: screen.minX))
         }
 

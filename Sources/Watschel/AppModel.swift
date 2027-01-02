@@ -134,7 +134,8 @@ final class AppModel {
     /// Windows that just closed. Their snow fell down, unless they are only on another space.
     @ObservationIgnored private var closed: [Int: TimeInterval] = [:]
     @ObservationIgnored private var lastSpaceChange: TimeInterval = 0
-    @ObservationIgnored private var mouseMonitors: [Any?] = []
+    @ObservationIgnored private var mouseMonitors: [Any] = []
+    @ObservationIgnored private var lastScreenRead: TimeInterval = 0
     @ObservationIgnored private var looks: [Look: CGImage] = [:]
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let weatherPanels = WeatherPanels()
@@ -223,14 +224,19 @@ final class AppModel {
             $0.letGoOfEverything()
             $0.lastSpaceChange = ProcessInfo.processInfo.systemUptime
             $0.closed = [:]
-            $0.snow.stopFalling()
+            BurstPanel.stopCrumbling()
             $0.hurry()
         }
+        // The Dock gets wider or narrower.
+        on(NSWorkspace.didLaunchApplicationNotification, in: workspace) { $0.lastScreenRead = 0 }
+        on(NSWorkspace.didTerminateApplicationNotification, in: workspace) { $0.lastScreenRead = 0 }
         on(NSWorkspace.screensDidSleepNotification, in: workspace) { $0.watch(display: false) }
         on(NSWorkspace.screensDidWakeNotification, in: workspace) { $0.watch(display: true) }
         on(NSWorkspace.sessionDidResignActiveNotification, in: workspace) { $0.watch(session: false) }
         on(NSWorkspace.sessionDidBecomeActiveNotification, in: workspace) { $0.watch(session: true) }
+    }
 
+    private func watchMouse() {
         // Windows move and close with the mouse. Nothing but that it was used is noticed, so no permission is needed.
         let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         mouseMonitors = [
@@ -241,7 +247,7 @@ final class AppModel {
                 MainActor.assumeIsolated { self?.mouseWasUsed(event.type) }
                 return event
             },
-        ]
+        ].compactMap { $0 }
     }
 
     private func mouseWasUsed(_ type: NSEvent.EventType) {
@@ -348,7 +354,7 @@ final class AppModel {
 
     func call() {
         let screen = NSScreen.screens.firstIndex { $0.frame.contains(NSEvent.mouseLocation) } ?? 0
-        world.call(toFloor: -1 - screen)
+        world.call(toFloor: Platform.floor(screen))
     }
 
     func toggleSleep() {
@@ -487,24 +493,29 @@ final class AppModel {
         }
         lastTick = ProcessInfo.processInfo.systemUptime
         ticker.run(every: 1.0 / 30)
+        watchMouse()
         updateWeather()
     }
 
-    /// As often as the display can while a window moves, 60 times a second while a duck is touched or swings, 30 while something moves, otherwise only often enough to
-    /// notice that a window moves, and hardly ever while all ducks are covered, for example by a full-screen film.
+    /// As often as the display can while a window moves, 60 times a second while a duck is touched or swings, 30 while
+    /// something moves, otherwise only often enough to notice that a window moves, and hardly ever while everything is
+    /// covered, for example by a full-screen film.
     private func updatePace(_ now: TimeInterval) {
         if !isVisible {
             ticker.run(every: 1)
         } else if now - lastWindowChange < 0.3 {
             ticker.run(every: 1.0 / 120)
-        } else if now < watchesUntil || world.isLively || now - lastStroke < 0.5 || !world.heapLook.isEmpty && now - lastSnowTouch < 0.5 {
+        } else if now < watchesUntil || world.isLively || now - lastStroke < 0.5
+            || !world.heapLook.isEmpty && now - lastSnowTouch < 0.5
+        {
             ticker.run(every: 1.0 / 60)
         } else {
             ticker.run(every: world.isCalm && now - max(lastWindowChange, lastSnowTouch) >= 0.5 ? 1.0 / 10 : 1.0 / 30)
         }
     }
 
-    private var isVisible: Bool { panels.values.contains { $0.occlusionState.contains(.visible) } }
+    private var isVisible: Bool { ducksAreVisible || snow.isVisible }
+    private var ducksAreVisible: Bool { panels.values.contains { $0.occlusionState.contains(.visible) } }
 
     func hurry() {
         if let interval = ticker.interval, interval > 1.0 / 30 { ticker.run(every: 1.0 / 30) }
@@ -512,6 +523,8 @@ final class AppModel {
 
     private func stop() {
         ticker.stop()
+        mouseMonitors.forEach(NSEvent.removeMonitor)
+        mouseMonitors = []
         removePanels()
         updateWeather()
     }
@@ -538,12 +551,16 @@ final class AppModel {
         if now - lastClock >= 1 {
             lastClock = now
             updateCalendar()
-            screens = Self.readScreens()
+            // Dock settings can also change without anybody telling.
+            if now - lastScreenRead > 20 || screens.map(\.area) != NSScreen.screens.map(\.visibleFrame) {
+                lastScreenRead = now
+                screens = Self.readScreens()
+            }
         }
         readWindows(now)
 
-        let windows = foresight.look(
-            windows, at: now, isPulled: NSEvent.pressedMouseButtons & 1 == 1, ahead: ticker.ahead)
+        let isPulled = NSEvent.pressedMouseButtons & 1 == 1
+        let windows = foresight.look(windows, at: now, isPulled: isPulled, ahead: ticker.ahead)
         for id in foresight.warped.keys where world.hasSnow {
             snow.fall(from: id)
             world.forgetSnow(id)
@@ -562,7 +579,8 @@ final class AppModel {
         for event in world.tick(now - lastTick, platforms: edges) { react(to: event) }
         if world.hasSnow {
             snow.show(
-                world, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) }, showsGrip: tryout.showsGrips)
+                world, edges: edges.filter { !isCovered(CGPoint(x: $0.minX, y: $0.y)) }, slack: foresight.slack,
+                showsGrip: tryout.showsGrips)
         } else {
             snow.hide()
         }
@@ -604,15 +622,16 @@ final class AppModel {
             .filter { $1.visibleFrame.minY == $1.frame.minY }
             .map { index, screen in
                 let area = screen.visibleFrame
-                return WindowInfo(id: -1 - index, frame: CGRect(x: area.minX, y: area.minY - 1, width: area.width, height: 1))
+                return WindowInfo(id: Platform.floor(index), frame: CGRect(x: area.minX, y: area.minY - 1, width: area.width, height: 1))
             }
     }
 
     private static func readScreens() -> [ScreenInfo] {
-        NSScreen.screens.map { screen in
+        let tiles = dockTiles()
+        return NSScreen.screens.map { screen in
             let height = screen.visibleFrame.minY - screen.frame.minY
             guard height > 0 else { return ScreenInfo(area: screen.visibleFrame) }
-            let width = min(dockWidth(tiles: dockTiles(), height: height), screen.frame.width)
+            let width = min(dockWidth(tiles: tiles, height: height), screen.frame.width)
             return ScreenInfo(
                 area: screen.visibleFrame,
                 dock: CGRect(x: screen.frame.midX - width / 2, y: screen.frame.minY, width: width, height: height))
@@ -626,11 +645,12 @@ final class AppModel {
             (read(key) as? [[String: Any]] ?? []).compactMap { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
         }
         let kept = read("persistent-apps") as? [Any] ?? []
+        let keptApps = apps("persistent-apps")
         let folders = read("persistent-others") as? [Any] ?? []
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
             .compactMap(\.bundleIdentifier)
         let recent = read("show-recents") as? Bool ?? true ? apps("recent-apps") : []
-        let others = Set(running + recent).subtracting(apps("persistent-apps")).subtracting(["com.apple.finder"])
+        let others = Set(running + recent).subtracting(keptApps).subtracting(["com.apple.finder"])
         // Finder and the bin.
         return 2 + kept.count + folders.count + others.count
     }
@@ -726,7 +746,7 @@ final class AppModel {
         guard quacks else { return }
         if case .chatter = event {
             // Ducks nobody can see, for example behind a full-screen film, keep quiet.
-            if onlyQuackOnClick || !isVisible { return }
+            if onlyQuackOnClick || !ducksAreVisible { return }
         }
         sounds.play(event, volume: Float(volume))
     }
@@ -834,6 +854,8 @@ struct Tryout {
     var hasSnow = false
     var pace: CGFloat = 1
     var showsGrips = false
+    /// The clock cannot be observed.
+    var timeChanges = 0
 }
 
 extension AppModel {
@@ -895,6 +917,7 @@ extension AppModel {
     /// - Parameter minutes: since midnight.
     func setTime(_ minutes: Int) {
         Clock.turn(to: minutes)
+        tryout.timeChanges += 1
         updateCalendar()
         hurry()
     }
@@ -922,6 +945,7 @@ extension AppModel {
         Clock.reset()
         // Takes everything away that was made of it.
         world.hasSnow = false
+        snow.hide()
         updateSnow()
         updateCalendar()
         if !world.isNight { world.wake() }

@@ -17,6 +17,8 @@ struct WelcomeView: View {
                 }
                 ToggleRow(title: "Beim Anmelden starten", isOn: $startAtLogin)
                 Button("Enten rauslassen") {
+                    // Only looked at again.
+                    if model.welcomed { return close() }
                     if startAtLogin { model.setStartsAtLogin(true) }
                     model.finishWelcome()
                     close()

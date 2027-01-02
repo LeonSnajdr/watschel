@@ -4,6 +4,8 @@ import WatschelCore
 /// Snow or confetti that flies up once and falls down again. Core Animation does the work, then the panel is gone.
 @MainActor
 enum BurstPanel {
+    private static var crumbling: [NSPanel] = []
+
     static func snow(at point: CGPoint, amount: Int, overFullScreen: Bool) {
         burst(SpriteImages.particles(.season(.winter)), at: point, amount: amount, reach: 45, seconds: 0.8, overFullScreen: overFullScreen)
     }
@@ -28,17 +30,23 @@ enum BurstPanel {
     }
 
     /// A wide picture breaks into lumps that fall down.
-    static func crumble(_ image: CGImage, pixel: CGFloat, at frame: CGRect, overFullScreen: Bool) -> NSPanel? {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+    static func crumble(_ image: CGImage, pixel: CGFloat, at frame: CGRect, overFullScreen: Bool) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let depth: CGFloat = 240
         let (panel, root) = NSPanel.stage(
             CGRect(x: frame.minX, y: frame.minY - depth, width: frame.width, height: frame.height + depth),
             overFullScreen: overFullScreen)
         // macOS may have moved it.
         let bottom = frame.minY - panel.frame.minY
+        crumbling.append(panel)
 
         CATransaction.begin()
-        CATransaction.setCompletionBlock { MainActor.assumeIsolated { panel.close() } }
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated {
+                panel.close()
+                crumbling.removeAll { $0 === panel }
+            }
+        }
         var x = 0
         while x < image.width {
             let width = min(.random(in: 2...6) * 2, image.width - x)
@@ -63,8 +71,10 @@ enum BurstPanel {
             lump.add(group, forKey: nil)
         }
         CATransaction.commit()
-        return panel
     }
+
+    /// The window was only on another space.
+    static func stopCrumbling() { crumbling.forEach { $0.orderOut(nil) } }
 
     /// - Parameter height: how far up and down it goes, compared with the sides.
     private static func burst(

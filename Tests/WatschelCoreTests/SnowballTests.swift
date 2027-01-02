@@ -106,6 +106,59 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         #expect([500, 700, 900].allSatisfy { world.snow.height(5, at: $0) == 0 })
     }
 
+    /// A quick mouse does not leave anything between two pictures.
+    @Test func clearsTheWholeWay() {
+        var world = winter()
+        let ball = world.add(6, x: 380)
+        _ = world.grab(ball, at: CGPoint(x: 380, y: 400))
+        for i in 1...8 {
+            world.drag(to: CGPoint(x: 380 + CGFloat(i) * 85, y: 400))
+            world.run(1.0 / 30)
+        }
+        world.run(0.5)
+        #expect(stride(from: 390, to: 1050, by: 3).allSatisfy { world.snow.height(5, at: $0) == 0 })
+    }
+
+    /// Whoever rides along leaves no tracks beside itself.
+    @Test func movingTheWindowKeepsTheSnow() {
+        var world = winter()
+        world.add(5, x: 500)
+        world.run(1)
+        let before = total(world.snow)
+        for i in 1...60 {
+            let way = CGFloat(i) * 5
+            world.grounds = [WindowInfo(id: 5, frame: window.frame.offsetBy(dx: way, dy: 0))]
+            let moved = Platform(id: 5, minX: edge.minX + way, maxX: edge.maxX + way, y: 400, originX: 300 + way)
+            _ = world.tick(1.0 / 60, platforms: [moved])
+        }
+        let after = CGFloat(world.snow.profile(5, from: 600, to: 1400).steps.reduce(0, +)) * Snow.step * Snow.column
+        #expect(abs(after - before) < 60)
+    }
+
+    @Test func thinSnowCanBeGrabbed() {
+        var world = winter()
+        world.fillSnow(0.07)
+        let places = stride(from: 400 as CGFloat, to: 1000, by: 3).filter { x in
+            let strip = world.snowStrip(edge)
+            return strip.grip[Int((x - strip.x) / Snow.column)] > 0
+        }
+        #expect(places.allSatisfy { world.edgeWithSnow(at: CGPoint(x: $0, y: 401.2)) != nil })
+    }
+
+    @Test func staysAwayFromTheEnds() {
+        let world = winter()
+        let strip = world.snowStrip(edge, slack: 48)
+        #expect(strip.x >= window.frame.minX + 48)
+        #expect(strip.x + CGFloat(strip.steps.count) * Snow.column <= window.frame.maxX - 48)
+    }
+
+    @Test func aHeapFarAwayIsNotMeant() {
+        var world = winter()
+        for _ in 0..<60 { world.hover(CGPoint(x: 400, y: 406), 1.0 / 60) }
+        let isHeld = world.grab(nil, at: CGPoint(x: 900, y: 404))
+        #expect(isHeld && world.balls[0].body.x == 900)
+    }
+
     @Test func staysOnTheEdgeUntilLifted() {
         var world = winter()
         _ = world.grab(nil, at: CGPoint(x: 400, y: 404))
@@ -501,6 +554,8 @@ private func isPuff(_ event: Event) -> Bool { if case .puff = event { true } els
         world.feed()
         world.run(45)
         #expect(world.balls.count == 3)
+        // They trampled a lot of it.
+        world.fillSnow(1)
         #expect(world.canBuildSnowman)
         world.buildSnowman()
         world.run(2)

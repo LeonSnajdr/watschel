@@ -228,7 +228,6 @@ public struct World: Sendable {
         snowFalls(elapsed)
         build(dt, elapsed)
         moveBalls(dt, elapsed)
-        snow.settle()
         for i in ducks.indices {
             ducks[i].time += elapsed
             enjoy(i, elapsed)
@@ -239,6 +238,8 @@ public struct World: Sendable {
         }
         moveTreat(dt, elapsed)
         moveSnowballs(dt)
+        tread()
+        snow.settle()
 
         defer { events = [] }
         return events

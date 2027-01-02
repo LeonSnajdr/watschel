@@ -11,8 +11,9 @@ final class Ticker: NSObject {
 
     init(_ action: @escaping () -> Void) { self.action = action }
 
-    /// Seconds until what is shown now can be seen, 0 without the display.
-    var ahead: TimeInterval { link.map { min($0.targetTimestamp - $0.timestamp, 1.0 / 50) } ?? 0 }
+    /// Seconds until what is shown now can be seen, 0 without the display. Our panels are seen a bit later than a window
+    /// that is dragged at the same time.
+    var ahead: TimeInterval { link.map { min($0.targetTimestamp - $0.timestamp, 1.0 / 50) * 1.25 } ?? 0 }
 
     /// - Parameter interval: up to 1/60 follows the display.
     func run(every interval: TimeInterval) {

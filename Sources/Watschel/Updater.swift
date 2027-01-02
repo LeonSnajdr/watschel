@@ -36,6 +36,8 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
     @ObservationIgnored private var sparkle: SPUUpdater!
     @ObservationIgnored private var window: NSWindow?
     @ObservationIgnored private var answer: ((SPUUserUpdateChoice) -> Void)?
+    /// The user said yes to this update.
+    @ObservationIgnored private var isAccepted = false
     @ObservationIgnored private var cancelDownload: (() -> Void)?
     @ObservationIgnored private var expectedBytes: UInt64 = 0
     @ObservationIgnored private var loadedBytes: UInt64 = 0
@@ -67,6 +69,7 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
 
     func install() {
         guard answer != nil else { return closeWindow() }
+        isAccepted = true
         phase = .working("Wird geladen …", progress: nil)
         reply(.install)
     }
@@ -76,6 +79,7 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
     /// Closing the window in any way means "later", also while the update is loading.
     func windowWillClose(_ notification: Notification) {
         window = nil
+        isAccepted = false
         cancelDownload?()
         cancelDownload = nil
         reply(.dismiss)
@@ -152,7 +156,7 @@ final class Updater: NSObject, SPUUserDriver, NSWindowDelegate {
 
     /// The user already said yes in the offer, unless the window was closed since.
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        reply(window == nil ? .dismiss : .install)
+        reply(isAccepted ? .install : .dismiss)
     }
 
     func showInstallingUpdate(

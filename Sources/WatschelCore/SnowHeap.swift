@@ -48,8 +48,9 @@ public struct SnowStrip: Equatable, Sendable {
 
 extension World {
     /// What of the snow can be seen on an edge. The edge is `inset` shorter at both ends.
-    public func snowStrip(_ edge: Platform) -> SnowStrip {
-        let inset = Self.inset(scale)
+    /// - Parameter slack: stays that far away from the ends.
+    public func snowStrip(_ edge: Platform, slack: CGFloat = 0) -> SnowStrip {
+        let inset = Self.inset(scale) - slack
         let (x, first, whole) = snow.profile(edge.id, from: edge.minX - inset, to: edge.maxX + inset)
         // Round where another window cuts it off.
         let steps = whole.indices.map { i in
@@ -103,7 +104,7 @@ extension World {
         guard hasSnow else { return nil }
         return wholeEdges.first { edge in
             let height = snow.height(edge.id, at: place.x)
-            return height >= Snow.step && place.x > edge.minX + 15 && place.x < edge.maxX - 15
+            return height >= Snow.step / 2 && place.x > edge.minX + 15 && place.x < edge.maxX - 15
                 && place.y > edge.y + 1 && place.y < edge.y + height + 15 + heap.height(edge.id, at: place.x)
         }
     }
@@ -114,7 +115,7 @@ extension World {
         return wholeEdges.first { edge in
             let height = snow.height(edge.id, at: place.x)
             let risen = heap.height(edge.id, at: place.x)
-            return edge.contains(place.x) && height >= Snow.step && place.y > edge.y + 1
+            return edge.contains(place.x) && height >= Snow.step / 2 && place.y > edge.y + 1
                 && place.y < edge.y + height + risen + (risen > 6 ? 5 * Snow.step : 0) + Snow.step
         }
     }

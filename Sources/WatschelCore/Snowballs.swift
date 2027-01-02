@@ -216,7 +216,8 @@ extension World {
             grip = CGPoint(x: place.x - balls[i].body.x, y: place.y - balls[i].body.y)
         } else {
             guard let edge = edgeWithSnow(at: place) else { return false }
-            let x = heap.rise > 0.5 && heap.edge == edge.id ? heap.x : place.x
+            let isHeap = heap.rise > 0.5 && heap.edge == edge.id && abs(heap.x - place.x) < SnowHeap.reach
+            let x = isHeap ? heap.x : place.x
             snow.take(edge.id, x, 3.5 * pixel)
             heap.rise = 0
             var body = Body(x: x, y: edge.y)
@@ -462,10 +463,21 @@ extension World {
     private mutating func place(_ i: Int, at x: CGFloat, _ edges: [Platform]) {
         if let edge = edges.first(where: { $0.id == balls[i].body.platformID && $0.contains(x) }) {
             balls[i].body.land(on: edge, x: x)
+        } else if hitsDock(from: balls[i].body, to: x, edges) {
+            balls[i].speed.x *= -0.3
         } else {
             balls[i].body.x = x
             balls[i].body.letGo()
         }
+    }
+
+    /// Beside the Dock its side is a wall.
+    private func hitsDock(from body: Body, to x: CGFloat, _ edges: [Platform]) -> Bool {
+        func isInside(_ x: CGFloat) -> Bool {
+            edges.contains { $0.id < 0 && $0.contains(x) && $0.y > body.y }
+                && !edges.contains { $0.id < 0 && $0.contains(x) && $0.y <= body.y }
+        }
+        return !isInside(body.x) && isInside(x)
     }
 
     private mutating func fly(_ i: Int, _ dt: CGFloat, _ edges: [Platform]) {
@@ -476,7 +488,8 @@ extension World {
             balls[i].body.x += (balls[seat].body.x - start.x) * min(1, dt * 12)
             balls[i].speed.x *= 1 - 8 * dt
         }
-        balls[i].body.x += balls[i].speed.x * dt * pixel
+        let x = balls[i].body.x + balls[i].speed.x * dt * pixel
+        if hitsDock(from: balls[i].body, to: x, edges) { balls[i].speed.x *= -0.3 } else { balls[i].body.x = x }
         balls[i].speed.y -= Self.gravity * dt
         balls[i].body.y += balls[i].speed.y * dt * pixel
         let body = balls[i].body
@@ -567,7 +580,7 @@ extension World {
     private mutating func rolled(_ i: Int, by way: CGFloat, _ edges: [Platform]) {
         guard abs(way) > 0.004 else { return }
         balls[i].turn += way / max(balls[i].radius, 1)
-        grow(i)
+        grow(i, way)
         letJump(i, way)
         guard above(i) == nil else { return }
         for other in balls.indices where other != i && balls[other].below == nil && balls[other].id != heldBall {
@@ -580,16 +593,18 @@ extension World {
             balls[other].turn += push / max(balls[other].radius, 1)
             balls[other].age = 0
             place(other, at: balls[other].body.x + push * pixel, edges)
-            if balls[other].body.platformID != nil { grow(other) }
+            if balls[other].body.platformID != nil { grow(other, push) }
         }
     }
 
     /// Clears the snow below, and picks it up until it is big enough.
-    private mutating func grow(_ i: Int) {
+    /// - Parameter way: where it came along since the last time.
+    private mutating func grow(_ i: Int, _ way: CGFloat) {
         let ball = balls[i]
         guard let id = ball.body.platformID else { return }
         // A bit more than what was there, otherwise a snowman takes forever.
-        let snow = snow.take(id, ball.body.x, max(1.2, ball.radius * 0.75) * pixel) / 9 * 1.6
+        let reach = max(1.2, ball.radius * 0.75) + abs(way) / 2
+        let snow = snow.take(id, ball.body.x - way / 2 * pixel, reach * pixel) / 9 * 1.6
         guard snow > 0 else { return }
         if above(i) == nil { balls[i].area = min(ball.area + snow, RolledBall.maxArea) }
         if Int(balls[i].radius * 2) > Int(ball.radius * 2) { balls[i].squashSpeed += 1.6 }

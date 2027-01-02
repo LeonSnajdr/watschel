@@ -15,7 +15,7 @@ public struct Snow: Sendable {
     private static let heap: CGFloat = 2
     private static let heapArea: CGFloat = 10
     /// Snow of windows that are gone comes back with them, for example from another space.
-    private static let memory: TimeInterval = 10 * 60
+    private static let memory: TimeInterval = 24 * 3600
     /// Seconds from when a flake can be seen until it lies there.
     public static let flight: TimeInterval = 1.6
 
@@ -31,8 +31,8 @@ public struct Snow: Sendable {
         var rested: TimeInterval = 0
         var calm: TimeInterval = 10
         var speed = CGPoint.zero
-        /// When it was last looked at.
-        var version = -1
+        /// Changed since it last settled.
+        var isDirty = true
     }
 
     private var covers: [Int: Cover] = [:]
@@ -55,7 +55,10 @@ public struct Snow: Sendable {
         let known = Set(grounds.map(\.id))
         for id in covers.keys where !known.contains(id) {
             covers[id]!.gone += elapsed
-            if covers[id]!.gone > Self.memory { covers[id] = nil }
+            // Snow on the floor is gone when the Dock appears there.
+            guard id < 0 || covers[id]!.gone > Self.memory else { continue }
+            covers[id] = nil
+            version += 1
         }
         for ground in grounds {
             let count = max(Int(ground.frame.width / Self.column), 1)
@@ -64,10 +67,7 @@ public struct Snow: Sendable {
             if cover.gone > 0 { cover.frame.origin = ground.frame.origin }
             cover.gone = 0
             slides += Self.move(&cover, to: ground.frame, elapsed, using: &random)
-            if cover.frame != ground.frame {
-                Self.resize(&cover, to: ground.frame, count)
-                version += 1
-            }
+            Self.resize(&cover, to: ground.frame, count)
 
             cover.pending += elapsed * rate * CGFloat(count) * 15 * 1.25 / Self.heapArea / Self.duration
             for _ in 0..<min(Int(cover.pending), 12) {
@@ -92,10 +92,10 @@ public struct Snow: Sendable {
                     let height = cover.heights[column] + size * exp(-distance * distance / 8)
                     cover.heights[column] = max(cover.heights[column], min(height, Self.limit(column, of: count)))
                 }
-                version += 1
+                cover.isDirty = true
             }
             cover.flakes.removeAll { $0.wait <= 0 }
-            if covers[ground.id] == nil { version += 1 }
+            if cover.isDirty { version += 1 }
             covers[ground.id] = cover
         }
         return (flakes, slides)
@@ -103,9 +103,9 @@ public struct Snow: Sendable {
 
     /// After everybody left tracks.
     mutating func settle() {
-        for id in covers.keys where covers[id]!.version != version {
+        for id in covers.keys where covers[id]!.isDirty {
             Self.slump(&covers[id]!.heights)
-            covers[id]!.version = version
+            covers[id]!.isDirty = false
         }
     }
 
@@ -136,6 +136,7 @@ public struct Snow: Sendable {
         cover.speed.y += (speed.y - cover.speed.y) * share
         guard jerk > 2400, cover.calm > 2.5 else { return [] }
         cover.calm = 0
+        cover.isDirty = true
         var slides: [CGPoint] = []
         for i in cover.heights.indices {
             let height = cover.heights[i]
@@ -156,9 +157,11 @@ public struct Snow: Sendable {
         let isLeft = frame.minX != cover.frame.minX && abs(frame.maxX - cover.frame.maxX) < 1
         let shift = isLeft ? count - cover.heights.count : 0
         cover.heights = (0..<count).map { i in
-            cover.heights.indices.contains(i - shift) ? cover.heights[i - shift] : 0
+            // What lay in the middle can be at the corner now.
+            cover.heights.indices.contains(i - shift) ? min(cover.heights[i - shift], 20 * room(i, of: count)) : 0
         }
         cover.flakes = []
+        cover.isDirty = true
     }
 
     mutating func forget(_ id: Int) { covers[id] = nil }
@@ -190,6 +193,7 @@ public struct Snow: Sendable {
             guard let now = covers[id]?.heights[i], now > rest else { continue }
             sum += now - rest
             covers[id]?.heights[i] = rest
+            covers[id]?.isDirty = true
             version += 1
         }
         return sum * Self.column
@@ -220,6 +224,7 @@ public struct Snow: Sendable {
             let limit = Self.limit(i, of: count)
             guard limit > 0, let now = covers[id]?.heights[i] else { continue }
             covers[id]?.heights[i] = max(now, min(now + area / Self.column / CGFloat(range.count), limit + Self.step))
+            covers[id]?.isDirty = true
             version += 1
         }
     }
@@ -249,10 +254,15 @@ public struct Snow: Sendable {
         )
     }
 
-    /// Gentle waves, flat towards both ends and nothing on the round corners of a window.
+    /// From 0 to 1, flat towards both ends and nothing on the round corners of a window, which are up to 26 points wide.
+    private static func room(_ i: Int, of count: Int) -> CGFloat {
+        min(1, max(CGFloat(min(i, count - 1 - i) - 7) / 8, 0))
+    }
+
+    /// Gentle waves.
     private static func limit(_ i: Int, of count: Int) -> CGFloat {
         let waves = 15 + 2.7 * sin(Double(i) * 0.13) + 1.8 * sin(Double(i) * 0.31 + 1)
-        return CGFloat(waves) * min(1, max(CGFloat(i - 3) / 8, 0), max(CGFloat(count - 4 - i) / 8, 0))
+        return CGFloat(waves) * room(i, of: count)
     }
 }
 
@@ -270,11 +280,11 @@ extension World {
         }
         events += flakes.filter(isVisible).map { .flake($0) }
         events += slides.filter(isVisible).map { .puff($0, amount: 6) }
-        tread()
     }
 
-    /// Ducks and balls press it down.
-    private mutating func tread() {
+    /// Ducks and balls press it down, once all of them followed their window.
+    mutating func tread() {
+        guard hasSnow else { return }
         for duck in ducks where !duck.onBack && duck.feel.lift == 0 {
             guard let id = duck.body.platformID else { continue }
             switch duck.state {

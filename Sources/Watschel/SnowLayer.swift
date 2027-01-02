@@ -7,23 +7,32 @@ final class SnowLayer {
     @MainActor
     private struct Strip {
         let panel = SpritePanel()
+        /// Takes over while the window moves. Behind it nobody sees that it is never quite in the right place.
+        let back = SpritePanel()
         let grip: GripPanel
         /// The window it lies on.
         var id = 0
         var look = SnowStrip.none
         var image = SpriteImages.snow(.none)
+        var backImage: CGImage?
+        /// The window it is behind.
+        var behind: Int?
+        var isMoving: Bool { behind != nil }
     }
 
     private struct Drawn: Equatable {
         let version: Int
         let edges: [Platform]
         let heap: [Int]
+        let slack: [Int: CGSize]
         let showsGrip: Bool
     }
 
+    /// Steps that the snow behind a window reaches down.
+    private static let depth = 24
+
     private var strips: [Strip] = []
     private var drawn: Drawn?
-    private var falling: [NSPanel?] = []
     /// The mouse button went down there. Its panel only hears that it goes up again as long as it is not closed.
     private var pressed: [GripPanel] = []
     private unowned let model: AppModel
@@ -32,68 +41,97 @@ final class SnowLayer {
 
     /// - Parameters:
     ///   - edges: what can be seen of the windows.
+    ///   - slack: how far beside the window it may be.
     ///   - showsGrip: where the mouse can pick something up, for trying things out.
-    func show(_ world: World, edges: [Platform], showsGrip: Bool) {
+    func show(_ world: World, edges: [Platform], slack: [Int: CGSize], showsGrip: Bool) {
         closePressed()
-        let now = Drawn(version: world.snow.version, edges: edges, heap: world.heapLook, showsGrip: showsGrip)
+        let now = Drawn(
+            version: world.snow.version, edges: edges, heap: world.heapLook, slack: slack, showsGrip: showsGrip)
         guard drawn != now else { return }
         drawn = now
 
         var used = 0
         for edge in edges {
-            let strip = world.snowStrip(edge)
+            // In whole columns, so that it does not have to be drawn again all the time.
+            let slack = slack[edge.id] ?? .zero
+            let strip = world.snowStrip(edge, slack: (slack.width / 6).rounded(.up) * 6)
             guard strip.steps.contains(where: { $0 > 0 }) else { continue }
             if used == strips.count { strips.append(addStrip()) }
             strips[used].id = edge.id
             if !strips[used].look.looksLike(strip) {
                 strips[used].look = strip
                 strips[used].image = SpriteImages.snow(strip)
+                strips[used].backImage = nil
             }
             let width = CGFloat(strip.steps.count) * Snow.column
+            let bottom = edge.y - CGFloat(SnowStrip.maxOverhang) * Snow.step
             strips[used].panel.show(
-                strips[used].image, pixel: Snow.step, feet: CGPoint(x: strip.x + width / 2, y: edge.y - CGFloat(SnowStrip.maxOverhang) * Snow.step))
+                strips[used].image, pixel: Snow.step, feet: CGPoint(x: strip.x + width / 2, y: bottom))
+            // Rather a bit too low than in the air.
+            let place = CGPoint(x: strip.x + width / 2, y: edge.y - min(slack.height, 24))
+            move(used, isMoving: max(slack.width, slack.height) > 6, to: place)
             strips[used].grip.show(strip.grip, at: CGPoint(x: strip.x, y: edge.y), isVisible: showsGrip)
             used += 1
         }
         while strips.count > used { close(strips.removeLast()) }
     }
 
+    /// - Parameter place: the middle of the edge.
+    private func move(_ i: Int, isMoving: Bool, to place: CGPoint) {
+        // There is nothing in front of the floor.
+        let isMoving = isMoving && strips[i].id > 0
+        let last = strips[i].behind
+        strips[i].behind = isMoving ? strips[i].id : nil
+        guard isMoving else {
+            if last != nil { strips[i].panel.alphaValue = 1 }
+            return strips[i].back.orderOut(nil)
+        }
+        let image = strips[i].backImage ?? SpriteImages.snow(strips[i].look, depth: Self.depth)
+        strips[i].backImage = image
+        strips[i].back.show(
+            image, pixel: Snow.step, feet: CGPoint(x: place.x, y: place.y - CGFloat(Self.depth) * Snow.step))
+        guard last != strips[i].id else { return }
+        strips[i].back.order(.below, relativeTo: strips[i].id)
+        strips[i].panel.alphaValue = 0
+    }
+
     func hide() {
+        guard drawn != nil || !strips.isEmpty || !pressed.isEmpty else { return }
         closePressed()
         strips.forEach(close)
         strips = []
+        BurstPanel.stopCrumbling()
         drawn = nil
     }
 
     /// The window is gone.
     func fall(from id: Int) {
         for strip in strips where strip.id == id && strip.panel.isVisible {
-            falling.append(
-                BurstPanel.crumble(strip.image, pixel: Snow.step, at: strip.panel.frame, overFullScreen: !model.hideInFullScreen))
+            BurstPanel.crumble(strip.image, pixel: Snow.step, at: strip.panel.frame, overFullScreen: !model.hideInFullScreen)
             strip.panel.orderOut(nil)
+            strip.back.orderOut(nil)
             strip.grip.orderOut(nil)
+            drawn = nil
         }
-        drawn = nil
-        falling.removeAll { $0 == nil || $0?.isVisible == false }
     }
 
-    /// It was only another space.
-    func stopFalling() {
-        falling.forEach { $0?.orderOut(nil) }
-        falling = []
-    }
+    var isVisible: Bool { strips.contains { ($0.isMoving ? $0.back : $0.panel).occlusionState.contains(.visible) } }
 
     private func addStrip() -> Strip {
         let strip = Strip(grip: GripPanel(model: model))
         // In front of the feet of the ducks.
         strip.panel.level = NSWindow.Level(NSWindow.Level.floating.rawValue + 1)
-        strip.panel.collectionBehavior = .everywhere(overFullScreen: !model.hideInFullScreen)
+        strip.back.level = .normal
+        for panel in [strip.panel, strip.back] {
+            panel.collectionBehavior = .everywhere(overFullScreen: !model.hideInFullScreen)
+        }
         return strip
     }
 
     private func close(_ strip: Strip) {
         strip.panel.close()
-        guard strip.grip.isPressed else { return strip.grip.close() }
+        strip.back.close()
+        guard strip.grip.isPressed, model.holdsBall else { return strip.grip.close() }
         strip.grip.orderOut(nil)
         pressed.append(strip.grip)
     }

@@ -291,10 +291,10 @@ extension World {
         resize(40, 960)
         #expect(snow.height(5, at: 400) == old)
         #expect(snow.height(5, at: 70) == 0)
-        // Away for a moment, then forgotten.
-        for _ in 0..<60 { _ = snow.fall(1, on: [], rate: 1, using: &random) }
+        // Hours on another space, then forgotten.
+        for _ in 0..<7200 { _ = snow.fall(1, on: [], rate: 1, using: &random) }
         #expect(snow.height(5, at: 400) == old)
-        for _ in 0..<600 { _ = snow.fall(1, on: [], rate: 1, using: &random) }
+        for _ in 0..<86400 { _ = snow.fall(1, on: [], rate: 1, using: &random) }
         #expect(snow.profile(5, from: 0, to: 900).steps.isEmpty)
     }
 
@@ -466,9 +466,26 @@ extension World {
     @Test func fullSnowNeedsNoDrawing() {
         var snow = snowy()
         var random = SeededRandom(state: 1)
+        func fall() {
+            _ = snow.fall(1, on: [window], rate: 1, using: &random)
+            snow.settle()
+        }
+        fall()
         let version = snow.version
-        for _ in 0..<100 { _ = snow.fall(1, on: [window], rate: 1, using: &random) }
+        for _ in 0..<100 { fall() }
         #expect(snow.version == version)
+    }
+
+    /// Also if the window gets smaller, from either side.
+    @Test(arguments: [0, 200] as [CGFloat]) func nothingOnRoundCorners(left: CGFloat) {
+        var snow = snowy()
+        var random = SeededRandom(state: 1)
+        let small = CGRect(x: 100 + left, y: 100, width: 400, height: 300)
+        _ = snow.fall(0.01, on: [WindowInfo(id: 5, frame: small)], rate: 0, using: &random)
+        for x in stride(from: 1 as CGFloat, to: 22, by: 3) {
+            #expect(snow.height(5, at: small.minX + x) == 0 && snow.height(5, at: small.maxX - x) == 0)
+        }
+        #expect(snow.height(5, at: small.midX) > 10)
     }
 }
 

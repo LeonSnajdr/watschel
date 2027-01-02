@@ -151,12 +151,15 @@ enum SpriteImages {
     }
 
     /// Snow on an edge: two pixels wide and one pixel high per step.
-    static func snow(_ strip: SnowStrip) -> CGImage {
+    /// - Parameter depth: steps below the edge, for snow behind a window. Otherwise it hangs over as it should.
+    static func snow(_ strip: SnowStrip, depth: Int? = nil) -> CGImage {
         let top = strip.steps.max() ?? 0
         return image(
-            (-SnowStrip.maxOverhang..<max(top, 1)).reversed().map { y in
+            (-(depth ?? SnowStrip.maxOverhang)..<max(top, 1)).reversed().map { y in
                 zip(strip.steps, strip.overhang).flatMap { step, overhang -> [Int] in
-                    let color = step == 0 || y >= step || y < -overhang ? Piece.clear : y == -overhang ? 0xD3E1F0 : 0xFFFFFF
+                    // Thin snow reaches less far down, otherwise it would look like towers.
+                    let overhang = depth.map { min($0 + 1, step * 3 / 2 + 1) } ?? overhang
+                    let color = step == 0 || y >= step || y < -overhang ? Piece.clear : y == -overhang && depth == nil ? 0xD3E1F0 : 0xFFFFFF
                     return [color, color]
                 }
             })
